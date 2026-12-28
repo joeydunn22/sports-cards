@@ -48,13 +48,28 @@ export type ReadingRow = {
   final_wrong: string[]
 }
 
+/**
+ * The reading without CardSight's part: their terms allow only short-lived copies of their data, and no use of
+ * it to measure recognition, so it goes no further than the review.
+ */
+function withoutCardSight(extraction: Extraction): Extraction {
+  const e = { ...extraction }
+  delete e.cardsight
+  const own = (check: Extraction['check']) => (check?.by === 'cardsight' ? null : check)
+  return {
+    ...e,
+    ...(e.check ? { check: own(e.check) } : {}),
+    ...(e.lookup?.check ? { lookup: { ...e.lookup, check: own(e.lookup.check) } } : {}),
+  }
+}
+
 /** The row to keep for a reviewed scan, or null when the AI never read it. */
 export function readingRow(extraction: Extraction | null, saved: CardInput): ReadingRow | null {
   // A failed reading still has a model, but no fields to judge.
   if (!extraction?.model || extraction.player === undefined) return null
   return {
     model: extraction.model,
-    extraction,
+    extraction: withoutCardSight(extraction),
     saved: Object.fromEntries(FIELDS.map((f) => [f, saved[f] ?? null])),
     first_wrong: wrongFields(extraction, saved),
     final_wrong: wrongFields({ ...extraction, ...extraction.lookup?.fields }, saved),

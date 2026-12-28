@@ -86,7 +86,7 @@ const reading = {
 
 /** One scan in each inbox state, for checking the inbox and review screens. */
 export const demoScans: CardScan[] = [
-  scan('s1', 'ready', { ...reading, triage: 'ready', player: 'Gunnar Henderson', year: '2023', set_name: 'Topps', card_number: '18', is_rookie: true }),
+  scan('s1', 'ready', { ...reading, triage: 'ready', cardsight: { kind: 'agrees', note: 'CardSight identified the same card.' }, player: 'Gunnar Henderson', year: '2023', set_name: 'Topps', card_number: '18', is_rookie: true }),
   scan('s2', 'ready', {
     ...reading, triage: 'lookup', player: 'Corbin Carroll', year: '2023', set_name: 'Topps Chrome', card_number: '150',
     parallel: 'Refractor', uncertain_fields: ['set_name', 'parallel'], inferred_fields: ['year'], needs_lookup: true,
@@ -105,6 +105,11 @@ export const demoScans: CardScan[] = [
   scan('s8', 'ready', {
     ...reading, triage: 'lookup', player: 'Mike Trout', year: '2023', set_name: 'Topps Chrome', card_number: '1', uncertain_fields: ['player', 'card_number', 'set_name'],
     check: { kind: 'conflict', fields: ['player', 'card_number', 'set_name'], note: 'In 2023 Topps Chrome, #1 is Shohei Ohtani, not Mike Trout. Mike Trout is #27.' },
+  }),
+  scan('s9', 'ready', {
+    ...reading, triage: 'lookup', player: 'Julio Rodríguez', year: '2023', set_name: 'Topps Chrome', card_number: '44', uncertain_fields: ['year'],
+    check: { kind: 'conflict', by: 'cardsight', fields: ['year'], note: 'CardSight says this is 2022 Topps Chrome #44 Julio Rodríguez.' },
+    cardsight: { kind: 'differs', fields: ['year'], note: 'CardSight says this is 2022 Topps Chrome #44 Julio Rodríguez.' },
   }),
   scan('s7', 'ready', { ...reading, triage: 'ready', player: 'Billy Hamilton', year: '2011', set_name: 'Bowman Chrome Draft', card_number: 'BDPP71', team: 'CIN', serial_number: 12, print_run: 25 }),
 ]

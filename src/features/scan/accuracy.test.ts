@@ -41,6 +41,13 @@ describe('readingRow', () => {
     expect(row?.final_wrong).toEqual(['parallel'])
   })
 
+  it('keeps none of CardSight’s data', () => {
+    const cardsight = { kind: 'differs' as const, fields: ['year'], note: 'CardSight says 2022.' }
+    const check = { kind: 'conflict' as const, by: 'cardsight' as const, fields: ['year'], note: cardsight.note }
+    const row = readingRow({ ...reading, cardsight, check, lookup: { fields: reading, check } }, saved)
+    expect(JSON.stringify(row)).not.toMatch(/cardsight/i)
+  })
+
   it('keeps nothing for a card the AI didn’t read', () => {
     expect(readingRow(null, saved)).toBeNull()
     expect(readingRow({ model: 'claude-sonnet-5-6' }, saved)).toBeNull()

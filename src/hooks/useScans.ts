@@ -160,7 +160,7 @@ async function closeScan(scan: CardScan, input: CardInput, cardId: string) {
   if (row) {
     const { error } = await supabase
       .from('scan_readings')
-      .insert({ ...row, extraction: scan.extraction!, saved: row.saved as Json, card_id: cardId })
+      .insert({ ...row, extraction: row.extraction as Json, saved: row.saved as Json, card_id: cardId })
     if (error) console.error('scan_readings insert failed', error)
   }
   await removePhotos([scan.front_raw_path, scan.back_raw_path]).catch(() => {})

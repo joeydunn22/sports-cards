@@ -149,6 +149,26 @@ describe('checklist check', () => {
   })
 })
 
+describe('CardSight', () => {
+  const note = 'CardSight says this is 2022 Topps Chrome #44 Julio Rodríguez.'
+  const cardsight = { kind: 'differs' as const, fields: ['year', 'card_number'], note }
+  const check = { kind: 'conflict' as const, by: 'cardsight' as const, fields: cardsight.fields, note }
+
+  it('sends an open disagreement to the collector, with what it says', () => {
+    const scan = { status: 'ready', extraction: { triage: 'lookup', check, cardsight } as never }
+    expect(inboxSection(scan)).toBe('needs-you')
+    expect(needsYouReason(scan)).toBe(note)
+    expect(fieldNotes({ check, cardsight }).year).toMatch(/CardSight sees a different card/)
+  })
+
+  it('keeps an amber note where a source overruled it', () => {
+    const lookup = { fields: {}, confirmed: ['year', 'card_number'], still_uncertain: [], check: null }
+    const e = { triage: 'lookup' as const, check, cardsight, lookup }
+    expect(inboxSection({ status: 'ready', extraction: e as never })).toBe('ready')
+    expect(fieldNotes(e).year).toBe(note)
+  })
+})
+
 describe('photos that hide something', () => {
   const scan = (extraction: object) => ({ status: 'ready', extraction: extraction as never })
   const glare = { retake: 'Glare.', triage: 'lookup', uncertain_fields: ['set_name'] }

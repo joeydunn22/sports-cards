@@ -9,7 +9,13 @@ import type { Entry } from './cache.ts'
 import { rainbowFor, type Rainbow } from './rainbow.ts'
 
 /** Stored as extraction.check (first reading) and extraction.lookup.check (after the second look). */
-export type Check = { kind: 'confirmed' | 'conflict'; fields: string[]; note: string }
+export type Check = {
+  kind: 'confirmed' | 'conflict'
+  fields: string[]
+  note: string
+  /** Who objects, when it isn't the checklist (see cardsight.ts). */
+  by?: 'cardsight'
+}
 
 type Reading = Record<string, unknown> & { uncertain_fields?: string[] }
 
@@ -19,7 +25,7 @@ const plain = (value: unknown) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-const norm = (value: unknown) => plain(value).replace(/[^a-z0-9]/g, '')
+export const norm = (value: unknown) => plain(value).replace(/[^a-z0-9]/g, '')
 
 // ---- Loose matching ----
 
@@ -61,7 +67,7 @@ export function samePlayer(a: unknown, b: unknown): boolean {
 
 /** Words every other parallel carries, which don't tell two of them apart. */
 const FILLER = new Set(['refractor', 'refractors', 'prizm', 'parallel', 'foil', 'the', 'border', 'bordered'])
-const parallelWords = (name: string) =>
+export const parallelWords = (name: string) =>
   plain(name)
     .split(/[^a-z0-9]+/)
     .filter((w) => w && !FILLER.has(w))

@@ -3,6 +3,8 @@
 //   POST { action: "poll" } collects finished results into card_scans.extraction. Cards whose reading
 //     doesn't fit its set's checklist (verify.ts) or is in doubt (triage.ts) go out again, once, for a second
 //     look with a shortlist of likely cards and web search.
+//   With a CARDSIGHT_API_KEY secret, submit also has CardSight identify each front photo in the background,
+//     and poll compares its answer with Claude's (see cardsight.ts). Without the key, nothing is sent there.
 //   POST { action: "lookup", ids } runs that checklist pass on reviewed-ready cards on request.
 //   POST { action: "parallels", sets: [{ year, set_name }], now?, model? } fetches each set's parallel list
 //     (public.set_parallels): right away when `now` (the card form waits for it), otherwise as a batch.
@@ -29,6 +31,7 @@ import {
 import { cacheHint, entryFromSearch, findSpot, resolveFromCache, type Entry } from './cache.ts'
 import { matchPage, parseSetPage, withCollectorInserts } from './cardpedia.ts'
 import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow, type RainbowNote } from './rainbow.ts'
+import { asConflict, cardSightHint, compare, gaveHint, identify, SPACING_MS, withCardSight, type CardSight } from './cardsight.ts'
 import { usageDollars } from './pricing.ts'
 import { triage } from './triage.ts'
 import { openConflict, secondLookHint, verify, type Check } from './verify.ts'
@@ -64,6 +67,7 @@ type Reading = Record<string, unknown> & {
   uncertain_fields?: string[]
   inferred_fields?: string[]
   check?: Check | null
+  cardsight?: CardSight
 }
 type ScanWithReading = Scan & { extraction: Reading }
 type UsageRow = {
@@ -254,7 +258,7 @@ Deno.serve(async (req) => {
 })
 
 async function submit(supabase: SupabaseClient, anthropic: Anthropic, model: Model, ids: string[] | null) {
-  let query = supabase.from('card_scans').select(`id, ${PHOTO_COLUMNS}`).eq('status', 'pending')
+  let query = supabase.from('card_scans').select(`id, ${PHOTO_COLUMNS}, extraction`).eq('status', 'pending')
   if (ids) query = query.in('id', ids)
   const { data: scans, error } = await query
   if (error) throw error
@@ -288,7 +292,52 @@ async function submit(supabase: SupabaseClient, anthropic: Anthropic, model: Mod
       scans.map((s) => s.id),
     )
   if (updateError) throw updateError
+  // Runs on after the answer to the app; the batch takes minutes, so it's done well before the poll needs it.
+  EdgeRuntime.waitUntil(identifyScans(supabase, scans, batch.id))
   return { submitted: scans.length, batch_id: batch.id, model }
+}
+
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void }
+
+/** Supabase ends the function after 150 seconds; cards not started by then go without CardSight. */
+const IDENTIFY_BUDGET_MS = 110_000
+
+/**
+ * Has CardSight identify each scan's front photo, once: a card read again keeps the answer it has. It's an
+ * extra check, so nothing here can fail the scan.
+ */
+async function identifyScans(supabase: SupabaseClient, scans: (Scan & { extraction: Reading | null })[], batchId: string) {
+  const apiKey = Deno.env.get('CARDSIGHT_API_KEY')?.trim()
+  if (!apiKey) return
+  const started = Date.now()
+  let stopped: CardSight | null = null
+  const store = async (scan: { id: string; extraction: Reading | null }, cardsight: CardSight) => {
+    // Only while this reading is still out: a collected one must not be overwritten.
+    const { error } = await supabase
+      .from('card_scans')
+      .update({ extraction: { ...scan.extraction, cardsight } })
+      .eq('id', scan.id)
+      .eq('status', 'processing')
+      .eq('batch_id', batchId)
+    if (error) console.error('CardSight answer not stored', error)
+  }
+  const one = async (scan: Scan & { extraction: Reading | null }) => {
+    const { data: photo, error } = await supabase.storage.from('card-photos').download(aiPhotos(scan).front)
+    if (error) return console.error('CardSight photo not loaded', error)
+    if (stopped) return store(scan, stopped)
+    const { seen, stop } = await identify(photo, apiKey)
+    if (stop) stopped = seen
+    await store(scan, seen)
+  }
+  const running: Promise<unknown>[] = []
+  for (const scan of scans) {
+    const before = scan.extraction?.cardsight
+    if (before && before.kind !== 'skipped') continue
+    if (Date.now() - started > IDENTIFY_BUDGET_MS) break
+    running.push(stopped ? store(scan, stopped) : one(scan).catch((err) => console.error('CardSight skipped', err)))
+    await new Promise((resolve) => setTimeout(resolve, SPACING_MS))
+  }
+  await Promise.all(running)
 }
 
 async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
@@ -334,7 +383,10 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
   // checklists are fetched too: the second look then has the right card on its shortlist.
   const checked = new Map<string, Reading>()
   for (const [id, update] of readings) {
-    if (update.status === 'ready' && update.extraction) checked.set(id, await checkFirst(update.extraction as Reading, db))
+    if (update.status === 'ready' && update.extraction) {
+      const { cardsight } = (byId.get(id)?.extraction ?? {}) as Reading
+      checked.set(id, await checkFirst({ ...(update.extraction as Reading), cardsight }, db))
+    }
   }
   await importNeighbors(supabase, [...checked.values()], db)
 
@@ -358,7 +410,17 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
         // The second look's answer is checked like the first; what still doesn't fit goes to the collector.
         const { check } = verify(answer, await db.spots(answer), await db.parallels(answer))
         const lookup = update.extraction.lookup as { confirmed?: string[] }
-        update.extraction.lookup = { ...lookup, check: openConflict(check, lookup.confirmed ?? []) }
+        const confirmed = lookup.confirmed ?? []
+        let open = openConflict(check, confirmed)
+        const seen = (scan.extraction as Reading).cardsight
+        if (seen) {
+          const cardsight = compare(seen, answer)
+          update.extraction.cardsight = cardsight
+          if (cardsight.kind === 'differs' && open?.kind !== 'conflict') {
+            open = openConflict(asConflict(cardsight), confirmed) ?? open
+          }
+        }
+        update.extraction.lookup = { ...lookup, check: open }
       }
       // Only if still waiting: the card may have been saved while the lookup ran.
       const { error: updateError } = await supabase
@@ -368,8 +430,10 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
         .eq('status', 'looking_up')
       if (updateError) throw updateError
       const lookup = (update.extraction as { lookup?: Record<string, unknown> & { check?: Check | null } }).lookup
-      // An answer the checklist still disputes isn't something to learn from.
-      const entry = lookup?.fields && lookup.check?.kind !== 'conflict'
+      // An answer the checklist still disputes isn't something to learn from. Nor is one that may rest on
+      // CardSight's catalog instead of a page it found: their terms don't allow building a checklist from it.
+      const sourced = !gaveHint((scan.extraction as Reading).cardsight) || Boolean((lookup?.sources as unknown[] | undefined)?.length)
+      const entry = lookup?.fields && lookup.check?.kind !== 'conflict' && sourced
         ? entryFromSearch(
             lookup.fields as Record<string, unknown>,
             (lookup.still_uncertain as string[]) ?? [],
@@ -420,14 +484,15 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
 
 /**
  * A first reading against the card database: a print run can settle the parallel for free, then the
- * player, number, set and parallel are checked against the set's checklist, however sure the AI was.
+ * player, number, set and parallel are checked against the set's checklist, however sure the AI was, and
+ * compared with what CardSight made of the photo.
  */
 async function checkFirst(first: Reading, db: CardDatabase): Promise<Reading> {
   const parallels = await db.parallels(first)
   const settled = settleParallel(first, parallels)
   const reading: Reading = settled ? { ...settled.reading, rainbow: settled.rainbow } : first
   const verified = verify(reading, await db.spots(reading), parallels)
-  return { ...verified.reading, check: verified.check }
+  return withCardSight({ ...verified.reading, check: verified.check }, first.cardsight)
 }
 
 /** The card database can settle doubts, but not a reading it disagrees with: that needs another look. */
@@ -504,6 +569,7 @@ async function submitLookups(supabase: SupabaseClient, anthropic: Anthropic, sca
       const hint = [
         cacheHint(findSpot(scan.extraction, spots)),
         secondLookHint(scan.extraction, spots, scan.extraction.check ?? null),
+        cardSightHint(scan.extraction.cardsight),
         rainbowHint(scan.extraction, rainbow),
       ]
         .filter(Boolean)

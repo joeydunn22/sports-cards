@@ -92,7 +92,7 @@ supabase/
     scan-cards/    Edge Function: sends inbox photos to Claude as a Message Batch and stores the readings;
                    verify.ts checks every reading against its set's checklist and builds the shortlist
                    for the second look, triage.ts decides which cards get that one second look, rainbow.ts settles a parallel from the
-                   print run, cache.ts settles cards from the card database first, pricing.ts logs costs (all
+                   print run, cache.ts settles cards from the card database first, cardsight.ts compares CardSight's identification, pricing.ts logs costs (all
                    tested by Vitest). Also fetches sets' parallel lists (action "parallels"), and reads baseball
                    sets from Baseball Cardpedia (cardpedia.ts: page matching + parsing, tested; action "cardpedia").
                    Deploy with `npx supabase functions deploy scan-cards --use-api` (no Docker needed).
@@ -256,6 +256,11 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **The AI reads unedited photos** (`-raw`, up to 2240px, `front_raw_path`/`back_raw_path` on `card_scans`), since touching up shifts the colors that tell parallels apart. They're deleted once the card is reviewed; the touched-up photos are the ones kept.
   - **`scan_readings`** keeps the AI's full answer next to what I saved, one row per reviewed scan. More → AI accuracy shows, per model, how many cards needed no correction and what gets corrected most.
   - Sonnet 5.6 is the default; Opus 5.6 and the 5.5 models can be picked on More or per card with "Read again".
+
+- **CardSight as a second identifier (built 2026-12-28, my request; untested with real cards).** cardsight.ai matches the card's picture against its own catalog while Claude reads what's printed; `cardsight.ts` in the function compares the two.
+  - On only while the `CARDSIGHT_API_KEY` Edge Function secret exists; without it nothing is sent there. Free plan: 750 cards a month, hard cap. Over the cap, or if it fails, cards go on with Claude alone and the review page says so.
+  - `submit` sends each card's front photo in the background, once (a card read again keeps its answer); `poll` compares. Same card: Claude's doubts about player, year, set and number are settled, saving a second look. Different card: second look with CardSight's candidates; still different goes to "Needs you" with both answers, unless the second look confirmed those fields from a source (then an amber note).
+  - **Their terms (read 2026-12-28):** uploaded photos may be used to train their AI, no opt-out found. Their data may only be kept short-term, and never used to build a card database, as ground truth, or to benchmark recognition. So its answer is dropped at review, never goes in `scan_readings` or `checklist_entries` (a second look given its hints is learned from only with a web source), and isn't scored on the AI accuracy panel. Keep it that way.
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

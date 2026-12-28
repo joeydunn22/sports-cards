@@ -3,8 +3,8 @@
  * the rules are unit tested (see triage.test.ts, run by Vitest from the app).
  *
  * - ready: confident enough to review as is.
- * - lookup: a second look, with a shortlist from the card database and web search: the checklist disagrees
- *   with the reading, or part of the card's identity is in doubt.
+ * - lookup: a second look, with a shortlist from the card database and web search: the checklist or
+ *   CardSight disagrees with the reading, or part of the card's identity is in doubt.
  * - retake: the AI said the photo hides something a second look can't recover (a serial number, say).
  * - unidentified: not even the player was read, so there's nothing to look it up by.
  *
@@ -18,7 +18,13 @@ export type Triage = 'ready' | 'lookup' | 'retake' | 'unidentified'
 
 export const CORE_FIELDS = ['player', 'year', 'set_name', 'card_number'] as const
 
-type Reading = { uncertain_fields?: string[]; inferred_fields?: string[]; needs_lookup?: boolean; retake?: string }
+type Reading = {
+  uncertain_fields?: string[]
+  inferred_fields?: string[]
+  needs_lookup?: boolean
+  retake?: string
+  cardsight?: { kind: string }
+}
 
 /** Something solid to look the card up by: the player, or a spot on a known checklist. */
 function searchable(unsure: Set<string>): boolean {
@@ -33,8 +39,8 @@ export function triage(reading: Reading, check: Check | null = null): Triage {
   if (!searchable(unsure)) return retake ? 'retake' : 'unidentified'
   if (CORE_FIELDS.some((f) => unsure.has(f))) return 'lookup'
   if (retake) return 'retake'
-  // A year or set worked out from the design is a guess until a checklist agrees.
+  // A year or set worked out from the design is a guess until a checklist or CardSight agrees.
   const guessed = (reading.inferred_fields ?? []).some((f) => f === 'year' || f === 'set_name')
-  if (guessed && check?.kind !== 'confirmed') return 'lookup'
+  if (guessed && check?.kind !== 'confirmed' && reading.cardsight?.kind !== 'agrees') return 'lookup'
   return reading.needs_lookup ? 'lookup' : 'ready'
 }

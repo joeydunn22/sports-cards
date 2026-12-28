@@ -213,8 +213,11 @@ function AiStatus({ scan, extraction: e, cost, busy, lookupCost, onReread, onLoo
       )}
       {status === 'ready' && check?.kind === 'conflict' && (
         <p className={`${callout} bg-amber-950/60 text-amber-200`}>
-          <strong>Doesn’t match the checklist:</strong> {check.note}
+          <strong>{check.by === 'cardsight' ? 'Two different answers:' : 'Doesn’t match the checklist:'}</strong> {check.note}
         </p>
+      )}
+      {status === 'ready' && e?.cardsight && check?.by !== 'cardsight' && (
+        <p className={`${callout} bg-ink-900 text-ink-400`}>{e.cardsight.note}</p>
       )}
       {lookup?.fields && <LookupResult extraction={e!} />}
       {lookup?.error && <p className={`${callout} bg-ink-900 text-ink-400`}>{lookup.error}</p>}

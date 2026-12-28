@@ -29,7 +29,14 @@ type Reading = {
 }
 
 /** The card against its set's checklist and parallel list (see supabase/functions/scan-cards/verify.ts). */
-export type Check = { kind: 'confirmed' | 'conflict'; fields: string[]; note: string }
+export type Check = { kind: 'confirmed' | 'conflict'; fields: string[]; note: string; by?: 'cardsight' }
+
+/** What CardSight, a second identifier, made of the photo (see supabase/functions/scan-cards/cardsight.ts). */
+export type CardSight = {
+  kind: 'agrees' | 'differs' | 'unknown' | 'skipped'
+  fields?: string[]
+  note: string
+}
 
 /** The checklist search pass, when the first reading had a doubt a checklist could settle. */
 export type Lookup = {
@@ -66,6 +73,8 @@ export type Extraction = Reading & {
   lookup?: Lookup
   /** The first reading against the set's checklist. */
   check?: Check | null
+  /** Compared with the reading as it stands. Dropped once the card is reviewed. */
+  cardsight?: CardSight
   /** What the set's parallel list said about the parallel (see supabase/functions/scan-cards/rainbow.ts). */
   rainbow?: { kind: 'settled' | 'conflict' | 'choices'; was?: string; note: string }
 }
@@ -109,7 +118,11 @@ export function currentCheck(e: Extraction): Check | null {
 
 /** The whole reason sits above the form (and in the inbox), so several fields don't each repeat it. */
 const conflictNote = (check: Check) =>
-  check.fields.length > 1 ? 'Doesn’t match the set’s checklist. Check it.' : check.note
+  check.fields.length === 1
+    ? check.note
+    : check.by === 'cardsight'
+      ? 'CardSight sees a different card. Check it.'
+      : 'Doesn’t match the set’s checklist. Check it.'
 
 export type FieldNotes = Partial<Record<keyof CardFormValues, string>>
 
@@ -148,6 +161,10 @@ export function fieldNotes(e: Extraction): FieldNotes {
   for (const field of e.inferred_fields ?? []) {
     if (!confirmed.includes(field)) note(field, 'AI guessed this (not printed clearly). Check it.')
   }
+  // The second look overruled CardSight with a source; its view is still worth a glance.
+  if (e.cardsight?.kind === 'differs' && check?.kind !== 'conflict') {
+    for (const field of e.cardsight.fields ?? []) note(field, e.cardsight.note)
+  }
   const rainbow = e.rainbow
     ? e.rainbow.kind === 'settled'
       ? `From the set’s parallel list: ${e.rainbow.note}${e.rainbow.was ? ` (first read as “${e.rainbow.was}”)` : ''}`
@@ -173,12 +190,12 @@ const CORE_FIELDS = ['player', 'year', 'set_name', 'card_number']
 
 /**
  * Inbox sections. "needs-you" is for cards the AI couldn't settle: something the photo hides, a card it
- * couldn't identify, one that doesn't match its set's checklist, or a second look that left the card's
+ * couldn't identify, one that doesn't match its set's checklist or that CardSight sees differently, or a second look that left the card's
  * identity open. They already had their one try and go to the collector instead.
  */
 export type InboxSection = 'unread' | 'reading' | 'needs-you' | 'ready'
 
-/** The set's checklist disagrees about which card this is. An unlisted parallel only gets its amber note. */
+/** The set's checklist or CardSight disagrees about which card this is. An unlisted parallel only gets its amber note. */
 function coreConflict(e: Extraction): Check | null {
   const check = currentCheck(e)
   return check?.kind === 'conflict' && check.fields.some((f) => CORE_FIELDS.includes(f)) ? check : null
