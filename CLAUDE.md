@@ -43,6 +43,7 @@ src/
       cardSchema.ts    form values, Zod schema, toCardInput/fromCard, sticky fields
       cardText.ts      cardTitle(), setNameWarning()
       collection.ts    filterCards(), distinctValues(), summarize(), isSold(), groupCards() (Sets/Players/Teams views)
+      cardSearch.ts    searchCards(): forgiving search (accents, punctuation, typos) with a closeness score per card
       savedFilters.ts  named filters (chips above the list; stored per device by hooks/useSavedFilters)
       duplicates.ts    findDuplicates(): same card already in the collection (DuplicateNotice.tsx shows it)
       parallels.ts     matchParallel(): a set's parallel list names the parallel from the print run (and back);
@@ -261,6 +262,8 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - On only while the `CARDSIGHT_API_KEY` Edge Function secret exists; without it nothing is sent there. Free plan: 750 cards a month, hard cap. Over the cap, or if it fails, cards go on with Claude alone and the review page says so.
   - `submit` sends each card's front photo in the background, once (a card read again keeps its answer); `poll` compares. Same card: Claude's doubts about player, year, set and number are settled, saving a second look. Different card: second look with CardSight's candidates; still different goes to "Needs you" with both answers, unless the second look confirmed those fields from a source (then an amber note).
   - **Their terms (read 2026-12-28):** uploaded photos may be used to train their AI, no opt-out found. Their data may only be kept short-term, and never used to build a card database, as ground truth, or to benchmark recognition. So its answer is dropped at review, never goes in `scan_readings` or `checklist_entries` (a second look given its hints is learned from only with a web source), and isn't scored on the AI accuracy panel. Keep it that way.
+
+- **Forgiving search (built 2026-12-28, my request):** `cardSearch.ts`. Accents and punctuation are ignored. A typed word that no card contains is matched as a typo (one slip in 4–7 letters, two in 8+; never in a word with a digit), and the list says "No exact match. Showing the closest." A word that some card does contain gets no near misses. While searching, the sort is "Best match" (whole word, then start of a word, then inside one); another sort can be picked for that search, and the usual sort returns when it's cleared.
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

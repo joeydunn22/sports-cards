@@ -1,6 +1,6 @@
 import type { Card } from '../../types/card'
 import { setKey } from '../sets/setIndex'
-import { cardTitle } from './cardText'
+import { searchCards, type SearchResult } from './cardSearch'
 import { nameKey } from './nameMatch'
 
 export const FILTER_FIELDS = ['sport', 'year', 'set_name', 'insert_name', 'parallel', 'team', 'player'] as const
@@ -34,13 +34,18 @@ function hasFlag(card: Card, flag: FlagFilter): boolean {
   return flag === 'numbered' ? card.print_run != null : card[flag]
 }
 
-export function filterCards(cards: Card[], filters: CardFilters): Card[] {
-  const tokens = filters.search.toLowerCase().split(/\s+/).filter(Boolean)
+/** The cards that pass the filters; with a search, the closest matches first. */
+export function filterCards(
+  cards: Card[],
+  filters: CardFilters,
+  found: SearchResult | null = searchCards(cards, filters.search),
+): Card[] {
   // A filter saved before a flag was retired (Patch) is ignored.
   const flags = filters.flags.filter((flag) => flag in FLAG_FILTERS)
   const fieldEntries = Object.entries(filters.fields).filter(([, value]) => value) as [FilterField, string][]
 
-  return cards.filter((card) => {
+  const matches = cards.filter((card) => {
+    if (found && !found.scores.has(card.id)) return false
     if (filters.ownership === 'owned' && isSold(card)) return false
     if (filters.ownership === 'sold' && !isSold(card)) return false
     for (const [field, value] of fieldEntries) {
@@ -49,12 +54,9 @@ export function filterCards(cards: Card[], filters: CardFilters): Card[] {
     for (const flag of flags) {
       if (!hasFlag(card, flag)) return false
     }
-    if (tokens.length) {
-      const haystack = `${cardTitle(card)} ${card.team ?? ''} ${card.sport} ${card.cert_number ?? ''}`.toLowerCase()
-      if (!tokens.every((t) => haystack.includes(t))) return false
-    }
     return true
   })
+  return found ? matches.sort((a, b) => found.scores.get(a.id)! - found.scores.get(b.id)!) : matches
 }
 
 export function countActiveFilters(filters: CardFilters): number {
@@ -115,13 +117,16 @@ export type CardGroup = {
   fields: Partial<Record<FilterField, string>>
 }
 
-/** Groups (already filtered) cards by set, player or team; biggest groups first, then by name. Cards with no team are left out of the team view. */
-export function groupCards(cards: Card[], by: GroupBy): CardGroup[] {
+/** Groups (already filtered) cards by set, player or team; biggest groups first, then by name (with a search, the closest match first). Cards with no team are left out of the team view. */
+export function groupCards(cards: Card[], by: GroupBy, found: SearchResult | null = null): CardGroup[] {
+  const score = (card: Card) => found?.scores.get(card.id) ?? 0
+  const closest = new Map<string, number>()
   const groups = new Map<string, CardGroup>()
   for (const card of cards) {
     const team = card.team?.trim()
     if (by === 'team' && !team) continue
     const key = by === 'set' ? setKey(card) : by === 'player' ? nameKey(card.player) : team!.toLowerCase()
+    closest.set(key, Math.min(closest.get(key) ?? Infinity, score(card)))
     const group = groups.get(key)
     if (group) {
       group.count += card.quantity
@@ -142,6 +147,9 @@ export function groupCards(cards: Card[], by: GroupBy): CardGroup[] {
     })
   }
   return [...groups.values()].sort(
-    (a, b) => b.count - a.count || a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }),
+    (a, b) =>
+      closest.get(a.key)! - closest.get(b.key)! ||
+      b.count - a.count ||
+      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }),
   )
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeCard } from '../../test/makeCard'
+import { searchCards } from './cardSearch'
 import { distinctValues, emptyFilters, filterCards, groupCards, summarize } from './collection'
 
 const ohtani = makeCard({ player: 'Shohei Ohtani', team: 'Dodgers', is_rookie: true, estimated_value: 100, quantity: 2 })
@@ -21,6 +22,13 @@ describe('filterCards', () => {
     expect(filterCards(all, { ...emptyFilters, search: 'ohtani dodgers' })).toEqual([ohtani])
     expect(filterCards(all, { ...emptyFilters, search: 'bowman soto' })).toEqual([soto])
     expect(filterCards(all, { ...emptyFilters, search: 'ohtani bowman' })).toEqual([])
+  })
+
+  it('puts the closest matches first and still applies the filters', () => {
+    const williams = makeCard({ player: 'Ted Williams' })
+    const smith = makeCard({ player: 'Will Smith' })
+    const soldWill = makeCard({ player: 'Will Clark', sold_price: 5 })
+    expect(filterCards([williams, soldWill, smith], { ...emptyFilters, search: 'will' })).toEqual([smith, williams])
   })
 
   it('filters by field values case-insensitively', () => {
@@ -70,6 +78,13 @@ describe('groupCards', () => {
     ])
     expect(groups[1].cover).toBe(b)
     expect(groups[1].fields).toEqual({ year: '2023', set_name: 'Topps' })
+  })
+
+  it('with a search, puts the group with the closest match before bigger ones', () => {
+    const williams = makeCard({ player: 'Ted Williams', quantity: 5 })
+    const smith = makeCard({ player: 'Will Smith' })
+    const cards = [williams, smith]
+    expect(groupCards(cards, 'player', searchCards(cards, 'will')).map((g) => g.label)).toEqual(['Will Smith', 'Ted Williams'])
   })
 
   it('groups players by name and leaves teamless cards out of the team view', () => {
