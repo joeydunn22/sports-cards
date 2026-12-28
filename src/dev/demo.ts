@@ -72,6 +72,7 @@ const scan = (id: string, status: string, extraction: object | null): CardScan =
   back_image_path: `demo/${id}-back.webp`,
   front_raw_path: null,
   back_raw_path: null,
+  stack: null,
   status,
   extraction: extraction as CardScan['extraction'],
   error: status === 'failed' ? 'The AI’s answer was incomplete. Try reading it again.' : null,

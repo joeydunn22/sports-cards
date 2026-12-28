@@ -133,6 +133,16 @@ describe('identify', () => {
     expect(await identify(photo, 'k')).toMatchObject({ stop: true, seen: { kind: 'skipped' } })
   })
 
+  it('asks within the stack’s sport when there is one', async () => {
+    respond(200, answer())
+    await identify(photo, 'k', 'baseball')
+    await identify(photo, 'k')
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+      'https://api.cardsight.ai/v1/identify/card/baseball',
+      'https://api.cardsight.ai/v1/identify/card',
+    ])
+  })
+
   it('carries on past one failed card', async () => {
     respond(503)
     expect((await identify(photo, 'k')).stop).toBeUndefined()

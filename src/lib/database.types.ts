@@ -91,6 +91,7 @@ export type Database = {
           front_image_path: string
           front_raw_path: string | null
           id: string
+          stack: Json | null
           status: string
           updated_at: string
           user_id: string
@@ -105,6 +106,7 @@ export type Database = {
           front_image_path: string
           front_raw_path?: string | null
           id?: string
+          stack?: Json | null
           status?: string
           updated_at?: string
           user_id?: string
@@ -119,6 +121,7 @@ export type Database = {
           front_image_path?: string
           front_raw_path?: string | null
           id?: string
+          stack?: Json | null
           status?: string
           updated_at?: string
           user_id?: string

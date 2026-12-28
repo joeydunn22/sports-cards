@@ -33,6 +33,7 @@ import { matchPage, parseSetPage, withCollectorInserts } from './cardpedia.ts'
 import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow, type RainbowNote } from './rainbow.ts'
 import { asConflict, cardSightHint, compare, gaveHint, identify, SPACING_MS, withCardSight, type CardSight } from './cardsight.ts'
 import { usageDollars } from './pricing.ts'
+import { asStack, cardSightSegment, stackHint } from './stack.ts'
 import { triage } from './triage.ts'
 import { openConflict, secondLookHint, verify, type Check } from './verify.ts'
 
@@ -60,8 +61,10 @@ type Scan = {
   /** The unedited, higher-resolution cuts for the AI. Null on scans from before they were kept. */
   front_raw_path: string | null
   back_raw_path: string | null
+  /** What the collector said about the stack it came in (stack.ts). */
+  stack: unknown
 }
-const PHOTO_COLUMNS = 'front_image_path, back_image_path, front_raw_path, back_raw_path'
+const SCAN_COLUMNS = 'front_image_path, back_image_path, front_raw_path, back_raw_path, stack'
 type Reading = Record<string, unknown> & {
   model?: string
   uncertain_fields?: string[]
@@ -258,7 +261,7 @@ Deno.serve(async (req) => {
 })
 
 async function submit(supabase: SupabaseClient, anthropic: Anthropic, model: Model, ids: string[] | null) {
-  let query = supabase.from('card_scans').select(`id, ${PHOTO_COLUMNS}, extraction`).eq('status', 'pending')
+  let query = supabase.from('card_scans').select(`id, ${SCAN_COLUMNS}, extraction`).eq('status', 'pending')
   if (ids) query = query.in('id', ids)
   const { data: scans, error } = await query
   if (error) throw error
@@ -279,7 +282,7 @@ async function submit(supabase: SupabaseClient, anthropic: Anthropic, model: Mod
           ...effort(model),
           format: { type: 'json_schema', schema: EXTRACTION_SCHEMA },
         },
-        messages: [{ role: 'user', content: [...photoBlocks(scan, urls), { type: 'text', text: 'Read this card.' }] }],
+        messages: [{ role: 'user', content: [...photoBlocks(scan, urls), { type: 'text', text: ['Read this card.', stackHint(asStack(scan.stack))].filter(Boolean).join(' ') }] }],
       },
     })) as unknown as Anthropic.Messages.BatchCreateParams.Request[],
   })
@@ -325,7 +328,7 @@ async function identifyScans(supabase: SupabaseClient, scans: (Scan & { extracti
     const { data: photo, error } = await supabase.storage.from('card-photos').download(aiPhotos(scan).front)
     if (error) return console.error('CardSight photo not loaded', error)
     if (stopped) return store(scan, stopped)
-    const { seen, stop } = await identify(photo, apiKey)
+    const { seen, stop } = await identify(photo, apiKey, cardSightSegment(asStack(scan.stack)))
     if (stop) stopped = seen
     await store(scan, seen)
   }
@@ -343,7 +346,7 @@ async function identifyScans(supabase: SupabaseClient, scans: (Scan & { extracti
 async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
   const { data: scans, error } = await supabase
     .from('card_scans')
-    .select(`id, ${PHOTO_COLUMNS}, status, batch_id, extraction, updated_at`)
+    .select(`id, ${SCAN_COLUMNS}, status, batch_id, extraction, updated_at`)
     .in('status', ['processing', 'looking_up'])
   if (error) throw error
   await releaseStuckLookups(supabase, scans)
@@ -508,7 +511,7 @@ async function requestLookups(supabase: SupabaseClient, anthropic: Anthropic, id
     .eq('status', 'ready')
     .not('extraction', 'is', null)
     .is('extraction->lookup', null)
-    .select(`id, ${PHOTO_COLUMNS}, extraction`)
+    .select(`id, ${SCAN_COLUMNS}, extraction`)
   if (error) throw error
   const scans = data as ScanWithReading[]
   if (scans.length === 0) return { submitted: 0 }
@@ -567,6 +570,7 @@ async function submitLookups(supabase: SupabaseClient, anthropic: Anthropic, sca
       const model = isModel(scan.extraction.model) ? scan.extraction.model : DEFAULT_MODEL
       const { spots, rainbow } = known[i]
       const hint = [
+        stackHint(asStack(scan.stack)),
         cacheHint(findSpot(scan.extraction, spots)),
         secondLookHint(scan.extraction, spots, scan.extraction.check ?? null),
         cardSightHint(scan.extraction.cardsight),

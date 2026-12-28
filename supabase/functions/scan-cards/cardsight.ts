@@ -205,12 +205,12 @@ export const SPACING_MS = 300
 const skipped = (note: string): CardSight => ({ kind: 'skipped', note })
 
 /**
- * Sends one front photo. Never throws: without an answer the card goes on with Claude's reading alone.
+ * Sends one front photo, narrowed to a sport when it's known. Never throws: without an answer the card goes on with Claude's reading alone.
  * `stop` means the rest would fail the same way (bad key, monthly limit).
  */
-export async function identify(photo: Blob, apiKey: string, url = IDENTIFY_URL): Promise<{ seen: CardSight; stop?: boolean }> {
+export async function identify(photo: Blob, apiKey: string, segment: string | null = null): Promise<{ seen: CardSight; stop?: boolean }> {
   try {
-    const response = await fetch(url, {
+    const response = await fetch(segment ? `${IDENTIFY_URL}/${segment}` : IDENTIFY_URL, {
       method: 'POST',
       headers: { 'X-API-Key': apiKey, 'Content-Type': photo.type || 'image/webp' },
       body: photo,

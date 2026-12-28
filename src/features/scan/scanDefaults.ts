@@ -3,16 +3,18 @@ import { emptyCardForm, stickyForm, type CardFormValues } from '../cards/cardSch
 import { getLastSport } from '../cards/suggestions'
 import { standardTeam } from '../cards/teams'
 import { asExtraction, extractionToForm } from './extraction'
+import { stackValues } from './stack'
 
 const LAST_VALUES_KEY = 'sports-cards:last-scan-values'
 
 /**
  * Starting values for reviewing a scan: the AI's reading on top of the year, set, insert and sport
- * carried over from the last saved scan (like "Save & add another"), since a batch is usually one set.
+ * carried over from the last saved scan (like "Save & add another"), since a batch is usually one set, or from
+ * what the collector said about the stack.
  */
 export function scanFormValues(scan: CardScan): CardFormValues {
   const extraction = asExtraction(scan.extraction)
-  const base = carriedOver()
+  const base = { ...carriedOver(), ...stackValues(scan.stack) }
   // While the checklist search runs, the first reading is already worth showing.
   const read = scan.status === 'ready' || scan.status === 'looking_up'
   return extraction && read ? extractionToForm(extraction, base) : base

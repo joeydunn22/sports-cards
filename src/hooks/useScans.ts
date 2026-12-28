@@ -105,11 +105,18 @@ export function useScanPolling(scans: CardScan[]) {
 export type ScanCrop = CardCrop & { raw: EncodedImage }
 export type ScanUpload = { front: ScanCrop; back: ScanCrop | null }
 
+type NewScans = {
+  items: ScanUpload[]
+  /** What the collector said about the stack (see features/scan/stack.ts). */
+  stack: Record<string, string> | null
+  onProgress?: (done: number) => void
+}
+
 /** Uploads each card's photos and adds it to the inbox. Cards are saved one by one, so a failure keeps earlier ones. */
 export function useCreateScans() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ items, onProgress }: { items: ScanUpload[]; onProgress?: (done: number) => void }) => {
+    mutationFn: async ({ items, stack, onProgress }: NewScans) => {
       const userId = await currentUserId()
       for (const [index, item] of items.entries()) {
         const id = crypto.randomUUID()
@@ -127,7 +134,7 @@ export function useCreateScans() {
         }
         const { error } = await supabase
           .from('card_scans')
-          .insert({ id, front_image_path: front, back_image_path: back, front_raw_path: frontRaw, back_raw_path: backRaw })
+          .insert({ id, front_image_path: front, back_image_path: back, front_raw_path: frontRaw, back_raw_path: backRaw, stack })
         if (error) throw error
         onProgress?.(index + 1)
       }

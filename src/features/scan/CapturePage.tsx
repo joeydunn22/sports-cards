@@ -11,6 +11,8 @@ import { getAiModel } from './aiModel'
 import { cardSpots, initialOrder, swap, type CapturedPhoto, type CardSpot } from './captureState'
 import { CropPreview } from './CropPreview'
 import { PhotoStep } from './PhotoStep'
+import { lastStackSport, rememberStackSport, stackToSave, type Stack } from './stack'
+import { StackPicker } from './StackPicker'
 
 type Step = 'fronts' | 'backs' | 'pairs'
 
@@ -26,6 +28,7 @@ export function CapturePage() {
   const readScans = useReadScans()
   const ai = useAiApproval()
   const [skippedAi, setSkippedAi] = useState(false)
+  const [stack, setStack] = useState<Stack>(() => ({ sport: lastStackSport(), year: '', set_name: '' }))
   const [step, setStep] = useState<Step>('fronts')
   const [fronts, setFronts] = useState<CapturedPhoto[]>([])
   const [backs, setBacks] = useState<CapturedPhoto[]>([])
@@ -48,6 +51,11 @@ export function CapturePage() {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [hasWork, createScans.isSuccess])
+
+  function changeStack(next: Stack) {
+    if (next.sport !== stack.sport) rememberStackSport(next.sport)
+    setStack(next)
+  }
 
   function cancel() {
     if (hasWork && !window.confirm('Discard these photos?')) return
@@ -83,6 +91,7 @@ export function CapturePage() {
     setProgress({ done: items.length + start, total })
     await createScans.mutateAsync({
       items: items.slice(start),
+      stack: stackToSave(stack),
       onProgress: (done) => {
         setUploaded(start + done)
         setProgress({ done: items.length + start + done, total })
@@ -101,6 +110,7 @@ export function CapturePage() {
     setBacks([])
     setOrder([])
     setProgress(null)
+    setStack({ ...stack, year: '', set_name: '' })
     setStep('fronts')
     crops.current = null
     setUploaded(0)
@@ -159,6 +169,7 @@ export function CapturePage() {
 
       {step === 'fronts' && (
         <>
+          <StackPicker stack={stack} onChange={changeStack} />
           {fronts.length === 0 && (
             <section className={`${panel} mb-3 p-4`}>
               <p className="font-semibold">Photograph the fronts</p>
@@ -218,6 +229,7 @@ export function CapturePage() {
 
       {step === 'pairs' && (
         <>
+          {progress === null && <StackPicker stack={stack} onChange={changeStack} />}
           <p className="mb-3 text-sm text-ink-400">
             {backs.length
               ? 'Each row is one card. If a back is with the wrong front, tap it, then tap the one to swap with.'
