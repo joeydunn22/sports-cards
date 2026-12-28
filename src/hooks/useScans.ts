@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { demoCard, demoScans, IS_DEMO } from '../dev/demo'
-import { photoPath, photosDone, thumbPath, type CardCrop } from '../lib/photos'
+import { readingRow } from '../features/scan/accuracy'
+import { asExtraction } from '../features/scan/extraction'
+import { photoPath, photosDone, rawPhotoPath, thumbPath, type CardCrop, type EncodedImage } from '../lib/photos'
 import { supabase } from '../lib/supabase'
+import type { Json } from '../lib/database.types'
 import type { Card, CardInput, CardScan } from '../types/card'
 import { AI_USAGE_KEY } from './useAiSpend'
 import { CARDS_KEY } from './useCards'
 import { currentUserId, removePhotos, uploadPhoto } from './usePhotos'
+import { SCAN_ACCURACY_KEY } from './useScanAccuracy'
 
 export const SCANS_KEY = ['scans'] as const
 export const NO_SCANS: CardScan[] = []
@@ -97,7 +101,9 @@ export function useScanPolling(scans: CardScan[]) {
   return poll
 }
 
-export type ScanUpload = { front: CardCrop; back: CardCrop | null }
+/** A card's photo to keep, plus the unedited copy for the AI. */
+export type ScanCrop = CardCrop & { raw: EncodedImage }
+export type ScanUpload = { front: ScanCrop; back: ScanCrop | null }
 
 /** Uploads each card's photos and adds it to the inbox. Cards are saved one by one, so a failure keeps earlier ones. */
 export function useCreateScans() {
@@ -109,15 +115,19 @@ export function useCreateScans() {
         const id = crypto.randomUUID()
         const front = photoPath(userId, id, 'front', item.front.photo.ext, item.front.flat, item.front.auto)
         const back = item.back ? photoPath(userId, id, 'back', item.back.photo.ext, item.back.flat, item.back.auto) : null
+        const frontRaw = rawPhotoPath(userId, id, 'front', item.front.raw.ext)
+        const backRaw = item.back ? rawPhotoPath(userId, id, 'back', item.back.raw.ext) : null
         await uploadPhoto(front, item.front.photo)
+        await uploadPhoto(frontRaw, item.front.raw)
         await uploadPhoto(thumbPath(front), item.front.thumb)
-        if (item.back && back) {
+        if (item.back && back && backRaw) {
+          await uploadPhoto(backRaw, item.back.raw)
           await uploadPhoto(back, item.back.photo)
           await uploadPhoto(thumbPath(back), item.back.thumb)
         }
         const { error } = await supabase
           .from('card_scans')
-          .insert({ id, front_image_path: front, back_image_path: back })
+          .insert({ id, front_image_path: front, back_image_path: back, front_raw_path: frontRaw, back_raw_path: backRaw })
         if (error) throw error
         onProgress?.(index + 1)
       }
@@ -132,13 +142,28 @@ export function useDeleteScan() {
     mutationFn: async (scan: CardScan) => {
       const { error } = await supabase.from('card_scans').delete().eq('id', scan.id)
       if (error) throw error
-      await removePhotos([scan.front_image_path, scan.back_image_path])
+      await removePhotos([scan.front_image_path, scan.back_image_path, scan.front_raw_path, scan.back_raw_path])
     },
     onMutate: (scan) => {
       queryClient.setQueryData<CardScan[]>(SCANS_KEY, (old) => old?.filter((s) => s.id !== scan.id))
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: SCANS_KEY }),
   })
+}
+
+/**
+ * After a scan is saved: keeps the AI's reading next to what was saved (for the accuracy panel) and drops the
+ * unedited photos. The card is already safe, so neither may make the save look failed.
+ */
+async function closeScan(scan: CardScan, input: CardInput, cardId: string) {
+  const row = readingRow(asExtraction(scan.extraction), input)
+  if (row) {
+    const { error } = await supabase
+      .from('scan_readings')
+      .insert({ ...row, extraction: scan.extraction!, saved: row.saved as Json, card_id: cardId })
+    if (error) console.error('scan_readings insert failed', error)
+  }
+  await removePhotos([scan.front_raw_path, scan.back_raw_path]).catch(() => {})
 }
 
 /** A scan's photos for its card; photos touched up when they were taken mark the card's photos checked. */
@@ -154,7 +179,7 @@ function scanPhotos({ front_image_path, back_image_path }: CardScan) {
 export function useMergeScan() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ scan, card, quantity }: { scan: CardScan; card: Card; quantity: number }) => {
+    mutationFn: async ({ scan, card, quantity, input }: { scan: CardScan; card: Card; quantity: number; input: CardInput }) => {
       const adoptPhotos = !card.front_image_path
       const { data, error } = await supabase
         .from('cards')
@@ -169,6 +194,7 @@ export function useMergeScan() {
       const { error: deleteError } = await supabase.from('card_scans').delete().eq('id', scan.id)
       if (deleteError) throw deleteError
       if (!adoptPhotos) await removePhotos([scan.front_image_path, scan.back_image_path]).catch(() => {})
+      void closeScan(scan, input, card.id).then(() => queryClient.invalidateQueries({ queryKey: SCAN_ACCURACY_KEY }))
       return data
     },
     onSuccess: (card, { scan }) => {
@@ -193,6 +219,7 @@ export function useConfirmScan() {
       if (error) throw error
       const { error: deleteError } = await supabase.from('card_scans').delete().eq('id', scan.id)
       if (deleteError) throw deleteError
+      void closeScan(scan, input, card.id).then(() => queryClient.invalidateQueries({ queryKey: SCAN_ACCURACY_KEY }))
       return card
     },
     onSuccess: (card, { scan }) => {

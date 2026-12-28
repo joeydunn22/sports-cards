@@ -14,6 +14,13 @@ export const PHOTO_BUCKET = 'card-photos'
 
 /** Long edge of the stored photo: sharp enough for the AI to read fine print on one card. */
 export const PHOTO_MAX_EDGE = 1600
+/**
+ * Long edge of the unedited copy the AI reads: about the most it takes in for a card's shape before scaling
+ * the image down itself.
+ */
+const RAW_MAX_EDGE = 2240
+/** Margin around the AI's copy: a card found slightly off still has its edges, with little of its neighbors. */
+const RAW_MARGIN = 0.05
 const THUMB_MAX_EDGE = 320
 /** Long edge of the copy used for detection; more pixels don't help find rectangles. */
 const DETECT_MAX_EDGE = 800
@@ -26,6 +33,11 @@ export type Side = 'front' | 'back'
 
 export function photoPath(userId: string, photoId: string, side: Side, ext: 'webp' | 'jpg', flat = false, auto = false): string {
   return `${userId}/${photoId}-${side}${flat ? '-flat' : ''}${auto ? '-auto' : ''}.${ext}`
+}
+
+/** The unedited copy the AI reads, kept while the card is in the inbox. */
+export function rawPhotoPath(userId: string, photoId: string, side: Side, ext: 'webp' | 'jpg'): string {
+  return `${userId}/${photoId}-${side}-raw.${ext}`
 }
 
 /** Was this photo saved already straightened to the card? */
@@ -119,13 +131,18 @@ export async function cropCard(img: HTMLImageElement, box: Box): Promise<CardCro
   return { ...(await finishPhoto(drawPixels(plain.pixels), false)), auto: true }
 }
 
-/** The part of the photo inside a box, at most PHOTO_MAX_EDGE on the long side. */
-function cut(img: HTMLImageElement, b: Box): HTMLCanvasElement {
+/** One card straight from the photo for the AI: no straightening, glare filling or color changes. */
+export function cropRaw(img: HTMLImageElement, box: Box): Promise<EncodedImage> {
+  return encode(cut(img, padBox(box, RAW_MARGIN), RAW_MAX_EDGE), 0.9)
+}
+
+/** The part of the photo inside a box, at most `maxEdge` on the long side. */
+function cut(img: HTMLImageElement, b: Box, maxEdge = PHOTO_MAX_EDGE): HTMLCanvasElement {
   const sx = b.x * img.naturalWidth
   const sy = b.y * img.naturalHeight
   const sw = b.w * img.naturalWidth
   const sh = b.h * img.naturalHeight
-  const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(sw, sh))
+  const scale = Math.min(1, maxEdge / Math.max(sw, sh))
   const full = canvas(sw * scale, sh * scale)
   full.ctx.drawImage(img, sx, sy, sw, sh, 0, 0, full.canvas.width, full.canvas.height)
   return full.canvas

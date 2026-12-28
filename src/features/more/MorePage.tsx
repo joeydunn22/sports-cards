@@ -17,6 +17,7 @@ import { NO_KNOWN_SETS, useKnownSets } from '../../hooks/useKnownSets'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
 import { touchUpQueue } from '../photos/useTouchUpBatch'
 import { AiCreditSetting } from './AiCreditSetting'
+import { ScanAccuracy } from './ScanAccuracy'
 import { TeamNames } from './TeamNames'
 
 export function MorePage() {
@@ -39,6 +40,7 @@ export function MorePage() {
 
       <Group title="Scanning">
         <AiModelSetting />
+        <ScanAccuracy />
         <AiCreditSetting />
       </Group>
 
@@ -108,7 +110,7 @@ function AiModelSetting() {
               }}
               className="accent-accent-400"
             />
-            <span className="font-medium">{m.label}</span>
+            <span className="shrink-0 font-medium">{m.label}</span>
             <span className="text-sm text-ink-400">{m.note}</span>
           </label>
         ))}

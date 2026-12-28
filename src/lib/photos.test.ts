@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAutoPhoto, isFlatPhoto, photoPath, photosDone, thumbPath } from './photos'
+import { isAutoPhoto, isFlatPhoto, photoPath, photosDone, rawPhotoPath, thumbPath } from './photos'
 
 describe('photo paths', () => {
   it('puts each photo in the user folder', () => {
@@ -30,6 +30,10 @@ describe('photo paths', () => {
     expect(photosDone('u/a-front-flat-auto.webp', null)).toBe(true)
     expect(photosDone('u/a-front-flat-auto.webp', 'u/a-back-flat.webp')).toBe(false)
     expect(photosDone(null, null)).toBe(false)
+  })
+
+  it('keeps the AI’s unedited copy next to the photo', () => {
+    expect(rawPhotoPath('user-1', 'abc', 'front', 'webp')).toBe('user-1/abc-front-raw.webp')
   })
 
   it('derives the thumbnail path', () => {

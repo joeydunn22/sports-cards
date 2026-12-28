@@ -11,7 +11,7 @@ export type Rainbow = {
   insert_name: string
   parallel: string
   print_run: number | null
-  source: 'collection' | 'search' | 'manual'
+  source: 'collection' | 'search' | 'manual' | 'cardpedia'
   source_url: string | null
 }
 

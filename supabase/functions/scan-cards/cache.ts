@@ -12,7 +12,7 @@ export type Entry = {
   team: string | null
   sport: string | null
   is_rookie: boolean
-  source: 'collection' | 'search'
+  source: 'collection' | 'search' | 'cardpedia'
   source_url: string | null
 }
 
@@ -57,6 +57,9 @@ export function findSpot(reading: Reading, entries: Entry[]): Entry | null {
 export function resolveFromCache(reading: Reading, entries: Entry[], fields: readonly string[]) {
   const entry = findSpot(reading, entries)
   if (!entry || (reading.uncertain_fields ?? []).some((f) => !CACHEABLE.includes(f))) return null
+  // The database only knows some sets, so "the one Trout #27 we have" isn't proof of the set or year. It
+  // settles them only when it agrees with the reading's guess; otherwise it's a lead for the second look.
+  if (norm(entry.year) !== norm(reading.year) || norm(entry.set_name) !== norm(reading.set_name)) return null
   const settled: Record<string, unknown> = {
     ...Object.fromEntries(fields.map((f) => [f, reading[f]])),
     player: entry.player,
@@ -73,11 +76,13 @@ export function resolveFromCache(reading: Reading, entries: Entry[], fields: rea
     changed: fields.filter((f) => norm(settled[f]) !== norm(reading[f]) || (f === 'is_rookie' && settled[f] !== reading[f])),
     confirmed: CACHEABLE,
     still_uncertain: [] as string[],
-    sources: entry.source_url ? [{ url: entry.source_url, title: 'Earlier checklist search' }] : [],
+    sources: entry.source_url ? [{ url: entry.source_url, title: entry.source === 'cardpedia' ? 'Baseball Cardpedia' : 'Earlier checklist search' }] : [],
     notes:
       entry.source === 'collection'
         ? 'Matched a card already in your collection, so no web search was needed.'
-        : 'Matched an earlier checklist search, so no new web search was needed.',
+        : entry.source === 'cardpedia'
+          ? 'Matched the set’s checklist on Baseball Cardpedia, so no web search was needed.'
+          : 'Matched an earlier checklist search, so no new web search was needed.',
     searches: 0,
     cached: entry.source,
   }
@@ -86,7 +91,7 @@ export function resolveFromCache(reading: Reading, entries: Entry[], fields: rea
 /** A one-line hint for the web search when the cache knows the spot but can't settle everything. */
 export function cacheHint(entry: Entry | null): string {
   if (!entry) return ''
-  const where = entry.source === 'collection' ? 'a card in the collection' : 'an earlier checklist search'
+  const where = entry.source === 'collection' ? 'a card in the collection' : 'the set’s checklist'
   const insert = entry.insert_name ? ` ${entry.insert_name}` : ''
   return `Known from ${where}: ${entry.year} ${entry.set_name}${insert} #${entry.card_number} is ${entry.player}${
     entry.team ? ` (${entry.team})` : ''

@@ -1,7 +1,8 @@
 // Reads scanned cards with Claude, in batches (half price, results within minutes to hours).
 //   POST { action: "submit", model?, ids? } sends the user's pending scans as one Message Batch.
 //   POST { action: "poll" } collects finished results into card_scans.extraction. Cards whose reading
-//     has a doubt a checklist can settle (see triage.ts) go out again, once, with web search.
+//     doesn't fit its set's checklist (verify.ts) or is in doubt (triage.ts) go out again, once, for a second
+//     look with a shortlist of likely cards and web search.
 //   POST { action: "lookup", ids } runs that checklist pass on reviewed-ready cards on request.
 //   POST { action: "parallels", sets: [{ year, set_name }], now?, model? } fetches each set's parallel list
 //     (public.set_parallels): right away when `now` (the card form waits for it), otherwise as a batch.
@@ -27,13 +28,20 @@ import {
 } from './prompt.ts'
 import { cacheHint, entryFromSearch, findSpot, resolveFromCache, type Entry } from './cache.ts'
 import { matchPage, parseSetPage, withCollectorInserts } from './cardpedia.ts'
-import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow } from './rainbow.ts'
+import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow, type RainbowNote } from './rainbow.ts'
 import { usageDollars } from './pricing.ts'
 import { triage } from './triage.ts'
+import { openConflict, secondLookHint, verify, type Check } from './verify.ts'
 
-const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-4-5'] as const
+const MODELS = [
+  'claude-sonnet-5-6',
+  'claude-opus-5-6',
+  'claude-sonnet-5-5',
+  'claude-opus-5-5',
+  'claude-haiku-4-5',
+] as const
 type Model = (typeof MODELS)[number]
-const DEFAULT_MODEL: Model = 'claude-sonnet-5-5'
+const DEFAULT_MODEL: Model = 'claude-sonnet-5-6'
 const isModel = (value: unknown): value is Model => MODELS.includes(value as Model)
 
 /** Batches can take up to 24 hours, so photo links must outlive that. */
@@ -42,8 +50,21 @@ const MAX_KNOWN_NAMES = 300
 /** A lookup that was claimed but never sent (the function died mid-way) is released after this long. */
 const STUCK_LOOKUP_MS = 10 * 60_000
 
-type Scan = { id: string; front_image_path: string; back_image_path: string | null }
-type Reading = Record<string, unknown> & { model?: string; uncertain_fields?: string[] }
+type Scan = {
+  id: string
+  front_image_path: string
+  back_image_path: string | null
+  /** The unedited, higher-resolution cuts for the AI. Null on scans from before they were kept. */
+  front_raw_path: string | null
+  back_raw_path: string | null
+}
+const PHOTO_COLUMNS = 'front_image_path, back_image_path, front_raw_path, back_raw_path'
+type Reading = Record<string, unknown> & {
+  model?: string
+  uncertain_fields?: string[]
+  inferred_fields?: string[]
+  check?: Check | null
+}
 type ScanWithReading = Scan & { extraction: Reading }
 type UsageRow = {
   kind: 'read' | 'lookup' | 'parallels'
@@ -233,7 +254,7 @@ Deno.serve(async (req) => {
 })
 
 async function submit(supabase: SupabaseClient, anthropic: Anthropic, model: Model, ids: string[] | null) {
-  let query = supabase.from('card_scans').select('id, front_image_path, back_image_path').eq('status', 'pending')
+  let query = supabase.from('card_scans').select(`id, ${PHOTO_COLUMNS}`).eq('status', 'pending')
   if (ids) query = query.in('id', ids)
   const { data: scans, error } = await query
   if (error) throw error
@@ -273,7 +294,7 @@ async function submit(supabase: SupabaseClient, anthropic: Anthropic, model: Mod
 async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
   const { data: scans, error } = await supabase
     .from('card_scans')
-    .select('id, front_image_path, back_image_path, status, batch_id, extraction, updated_at')
+    .select(`id, ${PHOTO_COLUMNS}, status, batch_id, extraction, updated_at`)
     .in('status', ['processing', 'looking_up'])
   if (error) throw error
   await releaseStuckLookups(supabase, scans)
@@ -309,6 +330,21 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
     [...readings.values()].flatMap((u) => (u.status === 'ready' && u.extraction ? [u.extraction as Reading] : [])),
     db,
   )
+  // A reading that doesn't fit its set may be the same card from the year before or after, so those
+  // checklists are fetched too: the second look then has the right card on its shortlist.
+  const checked = new Map<string, Reading>()
+  for (const [id, update] of readings) {
+    if (update.status === 'ready' && update.extraction) checked.set(id, await checkFirst(update.extraction as Reading, db))
+  }
+  await importNeighbors(supabase, [...checked.values()], db)
+
+  // Second looks can move a card to a set that isn't known yet; it's needed to check their answers.
+  const lookups = new Map<string, ReturnType<typeof toLookupUpdate>>()
+  for (const result of finished) {
+    const scan = byId.get(result.custom_id)
+    if (scan?.status === 'looking_up') lookups.set(scan.id, toLookupUpdate(result, scan.extraction as Reading))
+  }
+  await importNewSets(supabase, [...lookups.values()].flatMap((l) => (l.answer ? [l.answer] : [])), db)
 
   for (const result of finished) {
     const scan = byId.get(result.custom_id)
@@ -317,7 +353,13 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
     }
     if (!scan) continue // reviewed or deleted meanwhile
     if (scan.status === 'looking_up') {
-      const { update, setParallels } = toLookupUpdate(result, scan.extraction as Reading)
+      const { update, setParallels, answer } = lookups.get(scan.id)!
+      if (answer) {
+        // The second look's answer is checked like the first; what still doesn't fit goes to the collector.
+        const { check } = verify(answer, await db.spots(answer), await db.parallels(answer))
+        const lookup = update.extraction.lookup as { confirmed?: string[] }
+        update.extraction.lookup = { ...lookup, check: openConflict(check, lookup.confirmed ?? []) }
+      }
       // Only if still waiting: the card may have been saved while the lookup ran.
       const { error: updateError } = await supabase
         .from('card_scans')
@@ -325,8 +367,9 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
         .eq('id', scan.id)
         .eq('status', 'looking_up')
       if (updateError) throw updateError
-      const lookup = (update.extraction as { lookup?: Record<string, unknown> }).lookup
-      const entry = lookup?.fields
+      const lookup = (update.extraction as { lookup?: Record<string, unknown> & { check?: Check | null } }).lookup
+      // An answer the checklist still disputes isn't something to learn from.
+      const entry = lookup?.fields && lookup.check?.kind !== 'conflict'
         ? entryFromSearch(
             lookup.fields as Record<string, unknown>,
             (lookup.still_uncertain as string[]) ?? [],
@@ -341,18 +384,15 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
       }
     } else {
       const update = readings.get(scan.id) ?? toScanUpdate(result)
-      // The set's parallel list goes first: a print run it knows can settle the parallel for free.
-      if (update.status === 'ready' && update.extraction) {
-        const settled = settleParallel(update.extraction as Reading, await db.parallels(update.extraction as Reading))
-        if (settled) update.extraction = { ...settled.reading, rainbow: settled.rainbow }
-      }
-      const next = update.status === 'ready' ? triage(update.extraction as Reading) : null
+      const reading = checked.get(scan.id)
+      if (reading) update.extraction = reading
+      const next = reading ? triage(reading, reading.check) : null
       if (next) update.extraction = { ...update.extraction, triage: next }
       // With automatic lookups off, the card waits in review with a "Check checklist" button instead.
       // Otherwise the checklist cache goes first: if it settles every doubt, no web search is needed.
       if (next === 'lookup' && lookUpNow) {
         const reading = update.extraction as Reading
-        const fromCache = resolveFromCache(reading, await db.spots(reading), FIELDS)
+        const fromCache = fromDatabase(reading, await db.spots(reading))
         if (fromCache) update.extraction = { ...update.extraction, lookup: fromCache }
         else Object.assign(update, { status: 'looking_up', batch_id: null })
       }
@@ -378,6 +418,22 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
   return { updated, processing: stillProcessing + toLookUp.length }
 }
 
+/**
+ * A first reading against the card database: a print run can settle the parallel for free, then the
+ * player, number, set and parallel are checked against the set's checklist, however sure the AI was.
+ */
+async function checkFirst(first: Reading, db: CardDatabase): Promise<Reading> {
+  const parallels = await db.parallels(first)
+  const settled = settleParallel(first, parallels)
+  const reading: Reading = settled ? { ...settled.reading, rainbow: settled.rainbow } : first
+  const verified = verify(reading, await db.spots(reading), parallels)
+  return { ...verified.reading, check: verified.check }
+}
+
+/** The card database can settle doubts, but not a reading it disagrees with: that needs another look. */
+const fromDatabase = (reading: Reading, spots: Entry[]) =>
+  reading.check?.kind === 'conflict' ? null : resolveFromCache(reading, spots, FIELDS)
+
 /** The checklist pass on request, for cards already read (whatever the triage said). Once per card. */
 async function requestLookups(supabase: SupabaseClient, anthropic: Anthropic, ids: string[]) {
   const { data, error } = await supabase
@@ -387,7 +443,7 @@ async function requestLookups(supabase: SupabaseClient, anthropic: Anthropic, id
     .eq('status', 'ready')
     .not('extraction', 'is', null)
     .is('extraction->lookup', null)
-    .select('id, front_image_path, back_image_path, extraction')
+    .select(`id, ${PHOTO_COLUMNS}, extraction`)
   if (error) throw error
   const scans = data as ScanWithReading[]
   if (scans.length === 0) return { submitted: 0 }
@@ -397,10 +453,10 @@ async function requestLookups(supabase: SupabaseClient, anthropic: Anthropic, id
   await importNewSets(supabase, scans.map((s) => s.extraction), db)
   const toSearch: ScanWithReading[] = []
   for (const scan of scans) {
-    const settled = settleParallel(scan.extraction, await db.parallels(scan.extraction))
-    const reading = settled ? { ...settled.reading, rainbow: settled.rainbow } : scan.extraction
-    const nothingLeft = settled?.rainbow.kind === 'settled' && !settled.reading.uncertain_fields?.length
-    const fromCache = nothingLeft ? null : resolveFromCache(reading, await db.spots(reading), FIELDS)
+    const reading = await checkFirst(scan.extraction, db)
+    const rainbow = reading.rainbow as RainbowNote | undefined
+    const nothingLeft = rainbow?.kind === 'settled' && !reading.uncertain_fields?.length
+    const fromCache = nothingLeft ? null : fromDatabase(reading, await db.spots(reading))
     if (!nothingLeft && !fromCache) {
       toSearch.push({ ...scan, extraction: reading })
       continue
@@ -445,9 +501,13 @@ async function submitLookups(supabase: SupabaseClient, anthropic: Anthropic, sca
     requests: scans.map((scan, i) => {
       const model = isModel(scan.extraction.model) ? scan.extraction.model : DEFAULT_MODEL
       const { spots, rainbow } = known[i]
-      const hint = [cacheHint(findSpot(scan.extraction, spots)), rainbowHint(scan.extraction, rainbow)]
+      const hint = [
+        cacheHint(findSpot(scan.extraction, spots)),
+        secondLookHint(scan.extraction, spots, scan.extraction.check ?? null),
+        rainbowHint(scan.extraction, rainbow),
+      ]
         .filter(Boolean)
-        .join(' ')
+        .join('\n')
       // Without a parallel list for this set yet, the search brings one back if it comes across it.
       const askForParallels = !hasList(scan.extraction, rainbow)
       return {
@@ -516,7 +576,7 @@ function toScanUpdate(result: Anthropic.Messages.MessageBatchIndividualResponse)
   }
   const text = message.content.find((block) => block.type === 'text')
   try {
-    if (message.stop_reason === 'max_tokens' || !text || text.type !== 'text') throw new Error('incomplete')
+    if (message.stop_reason !== 'end_turn' || !text || text.type !== 'text') throw new Error('incomplete')
     return { status: 'ready', error: null, extraction: { ...JSON.parse(text.text), ...usage } }
   } catch {
     return { status: 'failed', error: 'The AI’s answer was incomplete. Try reading it again.', extraction: usage }
@@ -527,15 +587,17 @@ type ParallelGroup = { insert_name?: unknown; parallels?: unknown }
 
 /**
  * Folds the checklist pass into the reading. Whatever happens, the card lands in review: never another
- * lookup. Also returns the set's parallel list, when the search was asked for it and found one.
+ * lookup. Also returns the set's parallel list, when the search was asked for it and found one, and the
+ * answer as a reading, to check against the card database.
  */
 function toLookupUpdate(
   result: Anthropic.Messages.MessageBatchIndividualResponse,
   reading: Reading,
-): { update: { status: string; extraction: Record<string, unknown> }; setParallels: ParallelGroup[] } {
-  const done = (lookup: Record<string, unknown>, setParallels: ParallelGroup[] = []) => ({
-    update: { status: 'ready', extraction: { ...reading, lookup } },
+): { update: { status: string; extraction: Record<string, unknown> }; setParallels: ParallelGroup[]; answer: Reading | null } {
+  const done = (lookup: Record<string, unknown>, setParallels: ParallelGroup[] = [], answer: Reading | null = null) => ({
+    update: { status: 'ready', extraction: { ...reading, lookup } as Record<string, unknown> },
     setParallels,
+    answer,
   })
   if (result.result.type !== 'succeeded') return done({ error: `${failureReason(result)} Showing the first reading.` })
 
@@ -548,7 +610,8 @@ function toLookupUpdate(
   const call = message.content.find(
     (block): block is Anthropic.Messages.ToolUseBlock => block.type === 'tool_use' && block.name === 'record_card',
   )
-  if (!call) {
+  // Any other stop (cut off, or an answer that never fit the schema) means the call can't be trusted.
+  if (!call || message.stop_reason !== 'tool_use') {
     return done({ ...cost, error: 'The checklist search didn’t finish. Showing the first reading.' })
   }
   const input = call.input as Record<string, unknown>
@@ -568,6 +631,7 @@ function toLookupUpdate(
       notes: input.notes ?? '',
     },
     Array.isArray(input.set_parallels) ? (input.set_parallels as ParallelGroup[]) : [],
+    { ...fields, uncertain_fields: (input.still_uncertain as string[] | undefined) ?? [] },
   )
 }
 
@@ -611,20 +675,27 @@ function effort(model: Model) {
 }
 
 async function photoUrls(supabase: SupabaseClient, scans: Scan[]): Promise<Map<string, string>> {
-  const paths = scans.flatMap((s) => [s.front_image_path, s.back_image_path].filter(Boolean)) as string[]
+  const paths = scans.flatMap((s) => Object.values(aiPhotos(s)).filter(Boolean)) as string[]
   const { data, error } = await supabase.storage.from('card-photos').createSignedUrls(paths, PHOTO_URL_SECONDS)
   if (error) throw error
   return new Map(data.flatMap((s) => (s.path && s.signedUrl ? [[s.path, s.signedUrl] as const] : [])))
 }
 
+/** The photos the AI reads: unedited where they were kept, since touching up shifts the colors that tell parallels apart. */
+const aiPhotos = (scan: Scan) => ({
+  front: scan.front_raw_path ?? scan.front_image_path,
+  back: scan.back_raw_path ?? scan.back_image_path,
+})
+
 function photoBlocks(scan: Scan, urls: Map<string, string>) {
+  const { front, back } = aiPhotos(scan)
   return [
     { type: 'text', text: 'Front:' },
-    { type: 'image', source: { type: 'url', url: urls.get(scan.front_image_path)! } },
-    ...(scan.back_image_path
+    { type: 'image', source: { type: 'url', url: urls.get(front)! } },
+    ...(back
       ? [
           { type: 'text', text: 'Back:' },
-          { type: 'image', source: { type: 'url', url: urls.get(scan.back_image_path)! } },
+          { type: 'image', source: { type: 'url', url: urls.get(back)! } },
         ]
       : [{ type: 'text', text: 'No photo of the back was taken.' }]),
   ]
@@ -780,7 +851,7 @@ async function finishFetch(supabase: SupabaseClient, row: FetchRow, message: Ant
   const call = message.content.find(
     (block): block is Anthropic.Messages.ToolUseBlock => block.type === 'tool_use' && block.name === 'record_parallels',
   )
-  if (!call) {
+  if (!call || message.stop_reason !== 'tool_use') {
     const error = 'The search didn’t finish.'
     await supabase.from('parallel_fetches').update({ status: 'failed', error }).eq('id', row.id)
     return { ...setRefOf(row), found: 0, error }
@@ -1020,7 +1091,7 @@ async function importedSets(supabase: SupabaseClient, keys: string[]): Promise<S
  * Baseball sets among these readings that were never looked for on Cardpedia get looked for now, so
  * their parallel list and checklist are there before the readings are checked against them.
  */
-async function importNewSets(supabase: SupabaseClient, readings: Reading[], db: CardDatabase) {
+async function importNewSets(supabase: SupabaseClient, readings: Reading[], db: CardDatabase, max = MAX_IMPORTS) {
   const wanted = new Map<string, SetRef>()
   for (const reading of readings) {
     const unsure = new Set(reading.uncertain_fields ?? [])
@@ -1031,13 +1102,35 @@ async function importNewSets(supabase: SupabaseClient, readings: Reading[], db: 
   if (wanted.size === 0) return
   try {
     const done = await importedSets(supabase, [...wanted.keys()])
-    const todo = [...wanted].filter(([key]) => !done.has(key)).map(([, set]) => set).slice(0, MAX_IMPORTS)
+    const todo = [...wanted].filter(([key]) => !done.has(key)).map(([, set]) => set).slice(0, max)
     await importSets(supabase, todo)
     for (const set of todo) db.forget(set)
   } catch (err) {
     // A convenience: the readings are saved either way, and a paid lookup can still settle them.
     console.error('Cardpedia lookup skipped', err)
   }
+}
+
+/** Neighboring years fetched in one poll; each is a free page of up to a few thousand cards. */
+const MAX_NEIGHBORS = 4
+
+/**
+ * The year before and after, for baseball cards whose year is in doubt or whose number or player isn't in
+ * the set as read: the designs and names repeat, so a year off is the likeliest mistake.
+ */
+async function importNeighbors(supabase: SupabaseClient, readings: Reading[], db: CardDatabase) {
+  const wanted: Reading[] = []
+  for (const reading of readings) {
+    const doubtful =
+      (reading.check?.kind === 'conflict' && reading.check.fields.some((f) => f === 'year' || f === 'set_name')) ||
+      reading.uncertain_fields?.includes('year')
+    const year = text(reading.year)
+    if (!doubtful || !/^\d{4}$/.test(year)) continue
+    for (const next of [Number(year) - 1, Number(year) + 1]) {
+      wanted.push({ year: String(next), set_name: reading.set_name, sport: reading.sport })
+    }
+  }
+  if (wanted.length) await importNewSets(supabase, wanted, db, MAX_NEIGHBORS)
 }
 
 /**

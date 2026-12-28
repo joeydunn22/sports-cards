@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
-import { useCreateScans, useReadScans, type ScanUpload } from '../../hooks/useScans'
+import { useCreateScans, useReadScans, type ScanCrop, type ScanUpload } from '../../hooks/useScans'
 import { TOUCH_UP_PARALLEL } from '../../lib/backgroundTouchUp'
-import { cropCard, loadImage, type CardCrop } from '../../lib/photos'
+import { cropCard, cropRaw, loadImage } from '../../lib/photos'
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
 import { getAiModel } from './aiModel'
@@ -291,7 +291,7 @@ function SpotPreview({ spot }: { spot: CardSpot }) {
 }
 
 /**
- * Cuts every card out of the full-size photos and touches each one up, decoding each photo only once and
+ * Cuts every card out of the full-size photos, once as it is for the AI and once touched up to keep, decoding each photo only once and
  * working on a few cards at a time.
  */
 async function cropAll(
@@ -300,7 +300,7 @@ async function cropAll(
   order: number[],
   onProgress: (done: number, total: number) => void,
 ): Promise<ScanUpload[]> {
-  const crops = new Map<CardSpot, CardCrop>()
+  const crops = new Map<CardSpot, ScanCrop>()
   const all = [...fronts, ...backs]
   const byPhoto = new Map<CapturedPhoto, CardSpot[]>()
   for (const spot of all) byPhoto.set(spot.photo, [...(byPhoto.get(spot.photo) ?? []), spot])
@@ -310,7 +310,8 @@ async function cropAll(
     for (let i = 0; i < spots.length; i += TOUCH_UP_PARALLEL) {
       await Promise.all(
         spots.slice(i, i + TOUCH_UP_PARALLEL).map(async (spot) => {
-          crops.set(spot, await cropCard(img, spot.box))
+          const raw = await cropRaw(img, spot.box)
+          crops.set(spot, { ...(await cropCard(img, spot.box)), raw })
           onProgress(++done, all.length)
         }),
       )

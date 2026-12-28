@@ -3,7 +3,9 @@
  * Standard prices per million tokens; the Batch API is half. Web search is $10 per 1,000 searches.
  */
 const PRICES: { prefix: string; input: number; output: number }[] = [
+  { prefix: 'claude-sonnet-5-6', input: 2, output: 10 },
   { prefix: 'claude-sonnet-5-5', input: 2, output: 10 },
+  { prefix: 'claude-opus-5-6', input: 4, output: 20 },
   { prefix: 'claude-opus-5-5', input: 4, output: 20 },
   { prefix: 'claude-haiku-4-5', input: 1, output: 5 },
 ]

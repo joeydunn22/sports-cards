@@ -9,7 +9,7 @@ export function readRequest(cards: number, model: string, estimate: Estimate, au
     action: `Read ${cardsText(cards)} with ${modelLabel(model)}.`,
     estimate,
     note: autoLookup
-      ? 'Cards the AI is unsure about also get one checklist search (included in the “up to” figure). Results usually arrive within minutes.'
+      ? 'Cards in doubt, or that don’t match their set’s checklist, also get one second look (included in the “up to” figure). Results usually arrive within minutes.'
       : 'Results usually arrive within minutes. Automatic checklist searches are off.',
   }
 }

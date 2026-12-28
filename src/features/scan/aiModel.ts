@@ -1,7 +1,9 @@
 /** Which Claude model reads scanned cards. Kept per device; Sonnet is the default. */
 export const AI_MODELS = [
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', note: 'Recommended: about 1¢ per card' },
-  { id: 'claude-opus-5-5', label: 'Opus 5.5', note: 'Most accurate: about 2¢ per card' },
+  { id: 'claude-sonnet-5-6', label: 'Sonnet 5.6', note: 'Recommended: about 2¢ per card' },
+  { id: 'claude-opus-5-6', label: 'Opus 5.6', note: 'Strongest: about 4¢ per card' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', note: 'Previous version: about 2¢ per card' },
+  { id: 'claude-opus-5-5', label: 'Opus 5.5', note: 'Previous version: about 4¢ per card' },
   { id: 'claude-haiku-4-5', label: 'Haiku 4.5', note: 'Cheapest: under 1¢ per card' },
 ] as const
 

@@ -83,11 +83,13 @@ export type Database = {
       card_scans: {
         Row: {
           back_image_path: string | null
+          back_raw_path: string | null
           batch_id: string | null
           created_at: string
           error: string | null
           extraction: Json | null
           front_image_path: string
+          front_raw_path: string | null
           id: string
           status: string
           updated_at: string
@@ -95,11 +97,13 @@ export type Database = {
         }
         Insert: {
           back_image_path?: string | null
+          back_raw_path?: string | null
           batch_id?: string | null
           created_at?: string
           error?: string | null
           extraction?: Json | null
           front_image_path: string
+          front_raw_path?: string | null
           id?: string
           status?: string
           updated_at?: string
@@ -107,11 +111,13 @@ export type Database = {
         }
         Update: {
           back_image_path?: string | null
+          back_raw_path?: string | null
           batch_id?: string | null
           created_at?: string
           error?: string | null
           extraction?: Json | null
           front_image_path?: string
+          front_raw_path?: string | null
           id?: string
           status?: string
           updated_at?: string
@@ -385,6 +391,50 @@ export type Database = {
           year?: string
         }
         Relationships: []
+      }
+      scan_readings: {
+        Row: {
+          card_id: string | null
+          created_at: string
+          extraction: Json
+          final_wrong: string[]
+          first_wrong: string[]
+          id: string
+          model: string
+          saved: Json
+          user_id: string
+        }
+        Insert: {
+          card_id?: string | null
+          created_at?: string
+          extraction: Json
+          final_wrong?: string[]
+          first_wrong?: string[]
+          id?: string
+          model: string
+          saved: Json
+          user_id?: string
+        }
+        Update: {
+          card_id?: string | null
+          created_at?: string
+          extraction?: Json
+          final_wrong?: string[]
+          first_wrong?: string[]
+          id?: string
+          model?: string
+          saved?: Json
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_readings_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       set_parallels: {
         Row: {

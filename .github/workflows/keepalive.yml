@@ -1,13 +1,14 @@
 name: Supabase keep-alive
 
-# Free Supabase projects pause after ~7 days without activity. This writes a heartbeat to the database
-# every day (an anonymous read wasn't enough: the project paused anyway), then about once a week commits
+# Free Supabase projects pause after about 7 days without enough activity: "a few user requests to the
+# database each day" is typically enough, by their docs. One write a day wasn't (the project paused in
+# December 2026 despite it), so this writes a heartbeat every 3 hours, then about once a week commits
 # a timestamp so GitHub doesn't disable the schedule after 60 days without repo activity.
 # deploy.yml ignores that file.
 
 on:
   schedule:
-    - cron: '17 9 * * *'
+    - cron: '17 */3 * * *'
   workflow_dispatch:
 
 permissions:

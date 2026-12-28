@@ -12,21 +12,21 @@ const entry = (kind: string, dollars: number, created_at = '2026-10-05T12:00:00Z
 
 describe('estimates', () => {
   it('uses typical costs until there is enough history, then the collector’s own average', () => {
-    expect(perCard('read', SONNET, [])).toBe(0.015)
-    const history = Array.from({ length: 5 }, () => entry('read', 0.02))
-    expect(perCard('read', SONNET, history)).toBeCloseTo(0.02)
+    expect(perCard('read', SONNET, [])).toBe(0.02)
+    const history = Array.from({ length: 5 }, () => entry('read', 0.03))
+    expect(perCard('read', SONNET, history)).toBeCloseTo(0.03)
   })
 
   it('includes possible checklist searches in the most a read can cost', () => {
     const withLookups = estimateRead(SONNET, 10, [], true)
     const without = estimateRead(SONNET, 10, [], false)
-    expect(withLookups.expected).toBeCloseTo(0.15)
-    expect(without.max).toBeCloseTo(0.225)
+    expect(withLookups.expected).toBeCloseTo(0.2)
+    expect(without.max).toBeCloseTo(0.3)
     expect(withLookups.max).toBeGreaterThan(without.max + 0.5)
   })
 
   it('prices an unknown model like the most expensive one', () => {
-    expect(estimateEach('lookup', 'claude-new', 1, []).expected).toBe(0.09)
+    expect(estimateEach('lookup', 'claude-new', 1, []).expected).toBe(0.1)
   })
 })
 

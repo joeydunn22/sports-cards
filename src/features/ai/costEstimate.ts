@@ -6,14 +6,25 @@ export type AiKind = 'read' | 'lookup' | 'parallels'
 export type UsageEntry = { kind: string; model: string; cards: number; dollars: number; created_at: string }
 export type Estimate = { expected: number; max: number }
 
+/** The 5.6 and 5.5 models of a tier cost the same per token. */
+function typical(sonnet: number, opus: number, haiku: number): Record<string, number> {
+  return {
+    'claude-sonnet-5-6': sonnet,
+    'claude-opus-5-6': opus,
+    'claude-sonnet-5-5': sonnet,
+    'claude-opus-5-5': opus,
+    'claude-haiku-4-5': haiku,
+  }
+}
+
 /**
  * Typical dollars per card (per set for parallel lists). All run through the Batch API (half price);
  * lookups and parallel lists include up to 3 web searches at 1¢ each.
  */
 const TYPICAL: Record<AiKind, Record<string, number>> = {
-  read: { 'claude-sonnet-5-5': 0.015, 'claude-opus-5-5': 0.03, 'claude-haiku-4-5': 0.008 },
-  lookup: { 'claude-sonnet-5-5': 0.05, 'claude-opus-5-5': 0.09, 'claude-haiku-4-5': 0.035 },
-  parallels: { 'claude-sonnet-5-5': 0.05, 'claude-opus-5-5': 0.09, 'claude-haiku-4-5': 0.035 },
+  read: typical(0.02, 0.04, 0.008),
+  lookup: typical(0.055, 0.1, 0.035),
+  parallels: typical(0.05, 0.09, 0.035),
 }
 /** Asked for right away instead of in a batch: full price on the tokens. */
 const DIRECT = 1.6

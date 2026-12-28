@@ -48,7 +48,9 @@ export type KnownNames = { set_name: string[]; insert_name: string[]; parallel: 
 
 export function systemPrompt(known: KnownNames): string {
   const list = (values: string[]) => (values.length ? values.join(' | ') : '(none yet)')
-  return `You catalog sports trading cards for a collector. You get photos of one card: the front, and usually the back. The card is normally in a penny sleeve inside a rigid toploader, so expect glare and reflections. Read the card and return its details.
+  return `You catalog sports trading cards for a collector. You get photos of one card: the front, and usually the back. The card is normally in a penny sleeve inside a rigid toploader, so expect glare and reflections. Photos are taken by phone in everyday conditions and arrive unedited: they can be tilted, dim or tinted by the room's light, with some table or the edge of a neighboring card around this one. Read only the card in the middle, allow for the light when you judge colors, and return its details.
+
+Get as much as you can from an imperfect photo. Use both sides: the back usually repeats the player and has the card number, set and copyright year in small print. When glare covers part of a word or number, read what shows, use the other side to complete it, and mark the field uncertain.
 
 Three fields identify a card exactly, and they must never blur together:
 - set_name: the product as Beckett and eBay list it, with the brand and without the year. Examples: Topps Finest, Bowman Chrome, Panini Prizm, Donruss Optic, Upper Deck Series 1, Topps Heritage. Never put a year, a color, "Refractor", or an insert name here.
@@ -77,7 +79,7 @@ Be honest about how you know each field:
 - inferred_fields: fields you did not read directly off the card but worked out (for example a year recognized from the card design, or a set recognized from its look).
 - uncertain_fields: fields you are not confident about, including any parallel you cannot tell apart from a similar one in the photo.
 - needs_lookup: true when checking the set's checklist (by set, year and card number) would likely settle something you are unsure of.
-- retake: "" if the photos are good enough. Otherwise a short instruction for the collector, such as "Glare hides the serial number on the front; tilt the light and retake."
+- retake: "" unless the photos hide something you need and neither side shows it. Then a short instruction for the collector, such as "Glare hides the serial number on the front; tilt the light and retake."
 - notes: one short sentence on anything the collector should know, or "".
 Fill every field with your best reading even when unsure, and flag it rather than leaving it blank.`
 }
@@ -117,7 +119,7 @@ export const RECORD_CARD_TOOL = {
       confirmed_fields: {
         type: 'array',
         items: { type: 'string', enum: FIELDS },
-        description: 'Fields a checklist or listing you found confirms.',
+        description: 'Fields that a checklist or listing you found, or a shortlisted card that fits the photos, confirms.',
       },
       still_uncertain: {
         type: 'array',
@@ -146,17 +148,21 @@ export const LOOKUP_MAX_SEARCHES = 3
 
 export function lookupInstructions(reading: Record<string, unknown>, hint = '', askForParallels = false): string {
   const doubts = (reading.uncertain_fields as string[] | undefined)?.join(', ') || 'none listed'
-  return `A first reading of this card (photos above) left some doubt. Check it against the set's checklist.
+  return `A first reading of this card (photos above) left some doubt. Look at the photos again and settle it.
 
 First reading:
 ${JSON.stringify(Object.fromEntries(FIELDS.map((f) => [f, reading[f]])), null, 2)}
 Unsure about: ${doubts}
-Note from the first reading: ${reading.notes || '(none)'}${hint ? `\n${hint} Use it as a lead, and confirm the rest against the photos and a source.` : ''}
+Note from the first reading: ${reading.notes || '(none)'}${hint ? `
 
-Search for the card's checklist entry (Beckett, Trading Card Database, Cardboard Connection, Checklist Insider, the manufacturer) or completed listings, using what was read with confidence, such as "2023 Topps Finest Ohtani 12" or the set name plus the card number. You have at most ${LOOKUP_MAX_SEARCHES} searches; stop as soon as you have an answer.
+${hint}` : ''}
+
+First, reread the photos with that doubt in mind: the card number and small print on the back, the name on both sides, the set's logo. The first reading may be wrong even where it was sure. If one of the cards listed above fits what is printed on this card, that settles it and you don't need to search. Don't pick one only because it's the closest.
+
+If that leaves a doubt, search for the card's checklist entry (Beckett, Trading Card Database, Cardboard Connection, Checklist Insider, the manufacturer) or completed listings, using what was read with confidence, such as "2023 Topps Finest Ohtani 12" or the set name plus the card number. You have at most ${LOOKUP_MAX_SEARCHES} searches; stop as soon as you have an answer.
 
 Then call record_card once with every field:
-- Change a field only when a source and the photos agree. A checklist lists what exists; the photos show which one this is. For a parallel, the color and serial numbering in the photo must match the checklist's description.
+- Change a field only when the photos show it, or when a source (or a listed card) and the photos agree. A checklist lists what exists; the photos show which one this is. For a parallel, the color and serial numbering in the photo must match the checklist's description.
 - Keep the first reading where the search finds nothing better, and list those fields in still_uncertain if they were unsure before.
 - Follow the same rules as the first reading for set_name, insert_name and parallel (no year or color in the set name; "" for base).
 - Never guess to fill a gap. An honest still_uncertain is more useful to the collector than a confident wrong answer.

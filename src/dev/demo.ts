@@ -70,6 +70,8 @@ const scan = (id: string, status: string, extraction: object | null): CardScan =
   user_id: 'demo',
   front_image_path: `demo/${id}-front.webp`,
   back_image_path: `demo/${id}-back.webp`,
+  front_raw_path: null,
+  back_raw_path: null,
   status,
   extraction: extraction as CardScan['extraction'],
   error: status === 'failed' ? 'The AI’s answer was incomplete. Try reading it again.' : null,
@@ -79,7 +81,7 @@ const scan = (id: string, status: string, extraction: object | null): CardScan =
 })
 const reading = {
   sport: 'Baseball', team: '', insert_name: '', parallel: '', is_rookie: false, is_auto: false,  is_relic: false, serial_number: null, print_run: null, inferred_fields: [], uncertain_fields: [], needs_lookup: false,
-  retake: '', notes: '', model: 'claude-sonnet-5-5', usage,
+  retake: '', notes: '', model: 'claude-sonnet-5-6', usage,
 }
 
 /** One scan in each inbox state, for checking the inbox and review screens. */
@@ -93,13 +95,17 @@ export const demoScans: CardScan[] = [
       changed: ['set_name'], confirmed: ['set_name', 'year', 'card_number'], still_uncertain: ['parallel'],
       sources: [{ url: 'https://www.beckett.com/news/2023-bowman-chrome-baseball-cards/', title: '2023 Bowman Chrome Baseball Checklist' }],
       notes: 'Card #150 in 2023 Bowman Chrome is Corbin Carroll; the refractor finish can’t be confirmed from the photo.',
-      model: 'claude-sonnet-5-5', usage: { input_tokens: 21000, output_tokens: 1400 }, searches: 2,
+      model: 'claude-sonnet-5-6', usage: { input_tokens: 21000, output_tokens: 1400 }, searches: 2,
     },
   }),
   scan('s3', 'looking_up', { ...reading, triage: 'lookup', player: 'Jackson Chourio', year: '2024', set_name: 'Topps', card_number: '?', uncertain_fields: ['card_number'], needs_lookup: true }),
   scan('s4', 'ready', { ...reading, triage: 'retake', player: 'Bobby Witt Jr.', year: '2022', set_name: 'Topps Chrome', card_number: '1', retake: 'Glare hides the serial number on the back; tilt the toploader away from the light and retake.' }),
   scan('s5', 'ready', { ...reading, triage: 'unidentified', player: 'Unknown', year: '2021', set_name: '', card_number: '', uncertain_fields: ['player', 'set_name', 'card_number'], notes: 'The front is mostly glare.' }),
   scan('s6', 'pending', null),
+  scan('s8', 'ready', {
+    ...reading, triage: 'lookup', player: 'Mike Trout', year: '2023', set_name: 'Topps Chrome', card_number: '1', uncertain_fields: ['player', 'card_number', 'set_name'],
+    check: { kind: 'conflict', fields: ['player', 'card_number', 'set_name'], note: 'In 2023 Topps Chrome, #1 is Shohei Ohtani, not Mike Trout. Mike Trout is #27.' },
+  }),
   scan('s7', 'ready', { ...reading, triage: 'ready', player: 'Billy Hamilton', year: '2011', set_name: 'Bowman Chrome Draft', card_number: 'BDPP71', team: 'CIN', serial_number: 12, print_run: 25 }),
 ]
 

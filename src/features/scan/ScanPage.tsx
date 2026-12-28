@@ -18,7 +18,7 @@ const SECTIONS: { id: InboxSection; title: string; hint?: string }[] = [
   {
     id: 'needs-you',
     title: 'Needs you',
-    hint: 'The AI couldn’t settle these. Retake the photo, or fill in what it missed.',
+    hint: 'The AI couldn’t settle these. Fill in what it missed from the card in your hand.',
   },
   { id: 'reading', title: 'With the AI' },
   { id: 'unread', title: 'Not read yet' },
@@ -110,9 +110,8 @@ export function ScanPage() {
           <div className="flex flex-col gap-5">
             {photoTrouble && (
               <p className="rounded-xl bg-amber-950/60 px-3 py-2 text-sm text-amber-200">
-                The AI couldn’t settle {needsYou} of {done} cards. That usually points to the photos rather than the
-                cards: glare through the toploaders, or too many cards per shot. Try fewer cards per photo, tilted away
-                from the light.
+                The AI couldn’t settle {needsYou} of {done} cards. Filling them in below works fine. If it keeps
+                happening, fewer cards per photo helps the most.
               </p>
             )}
             {SECTIONS.map(({ id, title, hint }) => {
@@ -177,7 +176,7 @@ function ScanRow({ scan, section }: { scan: CardScan; section: InboxSection }) {
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{title || 'Unknown card'}</p>
         {detail && <p className="truncate text-sm text-ink-400">{detail}</p>}
-        {status && <p className={`truncate text-sm ${status.className}`}>{status.text}</p>}
+        {status && <p className={`line-clamp-2 text-sm ${status.className}`}>{status.text}</p>}
         {!scan.back_image_path && <p className="text-xs text-ink-500">No back photo</p>}
       </div>
       <Icon name="back" size={18} className="rotate-180 text-ink-500" />

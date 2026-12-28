@@ -26,6 +26,7 @@ import { useAiApproval } from '../ai/useAiApproval'
 import { AI_MODELS, getAiModel } from './aiModel'
 import {
   asExtraction,
+  currentCheck,
   extractionCost,
   fieldLabel,
   fieldNotes,
@@ -98,7 +99,7 @@ export function ReviewScanPage() {
 
   async function handleSubmit(values: CardFormValues, { mergeInto }: { mergeInto?: Card }) {
     const input = toCardInput(values)
-    if (mergeInto) await mergeScan.mutateAsync({ scan: scan!, card: mergeInto, quantity: input.quantity ?? 1 })
+    if (mergeInto) await mergeScan.mutateAsync({ scan: scan!, card: mergeInto, quantity: input.quantity ?? 1, input })
     else await confirmScan.mutateAsync({ scan: scan!, input })
     recordSave()
     flashSaved()
@@ -176,6 +177,7 @@ function AiStatus({ scan, extraction: e, cost, busy, lookupCost, onReread, onLoo
   const [model, setModel] = useState(getAiModel)
   const { status } = scan
   const lookup = e?.lookup
+  const check = e ? currentCheck(e) : null
   const working = status === 'processing' || status === 'looking_up'
   const canLookUp = status === 'ready' && e != null && !lookup
   return (
@@ -187,17 +189,17 @@ function AiStatus({ scan, extraction: e, cost, busy, lookupCost, onReread, onLoo
       )}
       {status === 'looking_up' && (
         <p className={`${callout} bg-accent-950/60 text-accent-200`}>
-          The AI wasn’t sure about {listFields(e?.uncertain_fields) || 'part of this card'}, so it’s checking the set’s
-          checklist. You can save now or wait; this page updates by itself.
+          The AI wasn’t sure about {listFields(e?.uncertain_fields) || 'part of this card'}, so it’s taking a second look
+          with the set’s checklist. You can save now or wait; this page updates by itself.
         </p>
       )}
       {status === 'failed' && scan.error && <p className={`${callout} bg-amber-950/60 text-amber-200`}>{scan.error}</p>}
       {status === 'ready' && e?.retake && (
         <p className={`${callout} bg-amber-950/60 text-amber-200`}>
-          <strong>Retake suggested:</strong> {e.retake}
+          <strong>Hard to see:</strong> {e.retake} Or fill it in below from the card itself.
         </p>
       )}
-      {status === 'ready' && e?.triage === 'unidentified' && (
+      {status === 'ready' && e?.triage === 'unidentified' && !lookup?.fields && (
         <p className={`${callout} bg-amber-950/60 text-amber-200`}>
           The AI couldn’t read enough of this card to look it up ({listFields(e.uncertain_fields)}). Fill in what it
           missed, or retake the photo.
@@ -207,6 +209,11 @@ function AiStatus({ scan, extraction: e, cost, busy, lookupCost, onReread, onLoo
         <p className={`${callout} bg-ink-900 text-ink-300`}>
           The AI suggests checking the set’s checklist for {listFields(e.uncertain_fields) || 'this card'}. Automatic
           checklist searches are off; use “Check checklist” below.
+        </p>
+      )}
+      {status === 'ready' && check?.kind === 'conflict' && (
+        <p className={`${callout} bg-amber-950/60 text-amber-200`}>
+          <strong>Doesn’t match the checklist:</strong> {check.note}
         </p>
       )}
       {lookup?.fields && <LookupResult extraction={e!} />}

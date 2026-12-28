@@ -60,7 +60,7 @@ src/
       CardTable (CardTable + CardList), GroupList, QuickFilters, FilterPanel, CardBadges, TeamWash (.tsx)
     import-export/ cardCsv.ts (CSV <-> cards, validation), ImportExportPage.tsx (sections shown on More)
     scan/          captureState.ts (photos -> card spots, pairing), extraction.ts (AI reading + lookup -> form, cost, inbox sections),
-                   scanDefaults.ts (reviewValues()), aiModel.ts, rapidReview.ts (quickSaveBlocker()), CapturePage, PhotoStep,
+                   scanDefaults.ts (reviewValues()), aiModel.ts, rapidReview.ts (quickSaveBlocker()), accuracy.ts (AI reading vs what I saved), CapturePage, PhotoStep,
                    CropPreview, ScanPage (inbox), ReviewScanPage, RapidReviewPage (the ready-card deck, /scan/review)
     sets/          SetsPage (the card database by set: get sets ready, import parallels), SetDetailPage (fix entries,
                    pick a set's Cardpedia page), setIndex.ts (grouping, set keys, set lines, parallels CSV),
@@ -90,7 +90,8 @@ supabase/
   migrations/      numbered SQL migrations; the source of truth for the schema
   functions/
     scan-cards/    Edge Function: sends inbox photos to Claude as a Message Batch and stores the readings;
-                   triage.ts decides which cards get one checklist pass, rainbow.ts settles a parallel from the
+                   verify.ts checks every reading against its set's checklist and builds the shortlist
+                   for the second look, triage.ts decides which cards get that one second look, rainbow.ts settles a parallel from the
                    print run, cache.ts settles cards from the card database first, pricing.ts logs costs (all
                    tested by Vitest). Also fetches sets' parallel lists (action "parallels"), and reads baseball
                    sets from Baseball Cardpedia (cardpedia.ts: page matching + parsing, tested; action "cardpedia").
@@ -167,7 +168,7 @@ Rules:
 
 ## Supabase keep-alive
 Free Supabase projects pause after about 7 days of inactivity. `keepalive.yml` prevents that:
-- It runs daily and also supports `workflow_dispatch` for manual runs.
+- It runs every 3 hours (one write a day wasn't enough: the project paused again on 2026-12-04) and also supports `workflow_dispatch` for manual runs.
 - It calls `rpc/keepalive` with the publishable key from repo secrets: a `security definer` function that updates one heartbeat row (`public.keepalive`), a real database write. An anonymous read of `cards` (empty under RLS) did **not** count: the project paused in October 2026 despite those pings.
 - About once a week it commits an updated timestamp to `.github/keepalive.txt`. GitHub turns off scheduled workflows in public repos after 60 days without repo activity, and the commit prevents that.
 - If the project is paused anyway, the app shows "Can't reach the database" with a link to the dashboard, where **Restore project** brings it back with the data intact.
@@ -187,7 +188,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 - The list view shows cards on mobile and a sortable table on desktop. Filters cover sport, year, set, insert, parallel, player, team, the boolean flags, graded and serial-numbered.
 - Edits are optimistic through TanStack Query, and deletes need a confirmation.
 
-## Current status (updated 2026-10-26)
+## Current status (updated 2026-12-28)
 - **Live app:** https://joeydunn22.github.io/sports-cards/
 - **Repo:** https://github.com/joeydunn22/sports-cards (public; GitHub user `joeydunn22`).
 - **Supabase project ref:** `algnikifgctzpkwplvtq` (URL `https://algnikifgctzpkwplvtq.supabase.co`).
@@ -247,6 +248,14 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 - **Review and team names (built 2026-10-26, from my first photo upload):**
   - The rainbow picker under Parallel shows only the parallels numbered like the card (the print run typed, or the unnumbered ones when a scan found no serial); the rest, Base included, sit behind "All". Base stays once a parallel is picked, to undo it.
   - `teams.ts` standardizes team names: a table of MLB/NFL/NBA/NHL franchises with the name each used by card year ("Indians" on a 2015 card is Cleveland Indians, "Expos" stays Montreal Expos), sport-aware for shared nicknames, then my own longer names ("Buckeyes" → "Ohio State Buckeyes"); unknown teams pass through. A card with several teams ("Reds / Cubs") becomes `Multiple Teams`. Applied to the AI's reading on review, every form fill-in (checklist, collection, voice) and Team on blur. More shows a "Team names" panel (only when needed) to fix saved cards in one tap.
+
+- **Scan accuracy (built 2026-12-28, my request after the AI misidentified cards; untested with real cards).** My instruction: scanning must work with everyday photos; I won't wait for ideal ones. Where this differs from the older notes above, this wins.
+  - **Every reading is checked** (`verify.ts`), however sure the AI was: card number against player, insert, and parallel, using the set's checklist and parallel list. Only a Cardpedia checklist counts as whole; saved cards and searches are partial, so a card missing from them proves nothing. A mismatch gets a second look, and one that remains goes to "Needs you" with the reason (an unlisted parallel only gets an amber note).
+  - **Second look** (the old checklist search, still at most one per card): the AI rereads the photos with the mismatch and a shortlist of up to 12 likely cards, and searches the web only if that doesn't settle it. It now also covers cards unsure of both set and number, a guessed year or set no checklist confirms, and poor photos where the player is readable. Neighboring years' checklists are fetched for free when the year or set doesn't fit.
+  - The database no longer settles a set or year just because it knows only one card with that player and number.
+  - **The AI reads unedited photos** (`-raw`, up to 2240px, `front_raw_path`/`back_raw_path` on `card_scans`), since touching up shifts the colors that tell parallels apart. They're deleted once the card is reviewed; the touched-up photos are the ones kept.
+  - **`scan_readings`** keeps the AI's full answer next to what I saved, one row per reviewed scan. More → AI accuracy shows, per model, how many cards needed no correction and what gets corrected most.
+  - Sonnet 5.6 is the default; Opus 5.6 and the 5.5 models can be picked on More or per card with "Read again".
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

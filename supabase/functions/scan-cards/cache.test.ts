@@ -54,6 +54,12 @@ describe('resolveFromCache', () => {
     expect(result?.searches).toBe(0)
   })
 
+  it('doesn’t take the only known card with that player and number as proof of the set', () => {
+    const unsure = { ...reading, set_name: 'Topps Chrome', uncertain_fields: ['set_name'] }
+    expect(resolveFromCache(unsure, [entry()], FIELDS)).toBeNull()
+    expect(resolveFromCache({ ...reading, uncertain_fields: ['set_name'] }, [entry()], FIELDS)).not.toBeNull()
+  })
+
   it('leaves doubts about the copy in hand to the web search', () => {
     expect(resolveFromCache({ ...reading, uncertain_fields: ['parallel'] }, [entry()], FIELDS)).toBeNull()
     expect(cacheHint(entry())).toBe(

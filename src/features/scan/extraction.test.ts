@@ -119,6 +119,48 @@ describe('inboxSection', () => {
   })
 })
 
+describe('checklist check', () => {
+  const conflict = { kind: 'conflict' as const, fields: ['player', 'card_number'], note: '#1 is Shohei Ohtani, not Mike Trout.' }
+  const scan = (extraction: object) => ({ status: 'ready', extraction: extraction as never })
+
+  it('sends a card that doesn’t match its checklist to the collector, with the reason', () => {
+    const open = scan({ triage: 'lookup', check: conflict })
+    expect(inboxSection(open)).toBe('needs-you')
+    expect(needsYouReason(open)).toBe(conflict.note)
+    expect(fieldNotes({ check: conflict }).card_number).toMatch(/Doesn’t match/)
+  })
+
+  it('goes by the second look once there is one', () => {
+    const lookup = { fields: { player: 'Shohei Ohtani' }, still_uncertain: [], check: null }
+    expect(inboxSection(scan({ triage: 'lookup', check: conflict, lookup }))).toBe('ready')
+    expect(inboxSection(scan({ triage: 'lookup', lookup: { ...lookup, check: conflict } }))).toBe('needs-you')
+    expect(inboxSection(scan({ triage: 'lookup', check: conflict, lookup: { error: 'Failed.' } }))).toBe('needs-you')
+  })
+
+  it('leaves an unlisted parallel in Ready with a note', () => {
+    const check = { ...conflict, fields: ['parallel'] }
+    expect(inboxSection(scan({ triage: 'ready', check }))).toBe('ready')
+    expect(fieldNotes({ check }).parallel).toBe(conflict.note)
+  })
+
+  it('drops the guess warning once the checklist confirmed the card', () => {
+    const check = { kind: 'confirmed' as const, fields: ['year', 'set_name'], note: '' }
+    expect(fieldNotes({ inferred_fields: ['year'], check }).year).toBeUndefined()
+  })
+})
+
+describe('photos that hide something', () => {
+  const scan = (extraction: object) => ({ status: 'ready', extraction: extraction as never })
+  const glare = { retake: 'Glare.', triage: 'lookup', uncertain_fields: ['set_name'] }
+
+  it('names what to fill in, and is ready once the second look made up for it', () => {
+    const serial = scan({ ...glare, triage: 'retake', uncertain_fields: ['serial_number'] })
+    expect(needsYouReason(serial)).toBe('Hard to see: Serial')
+    expect(inboxSection(scan({ ...glare, lookup: { fields: {}, still_uncertain: [] } }))).toBe('ready')
+    expect(inboxSection(scan({ ...glare, lookup: { fields: {}, still_uncertain: ['print_run'] } }))).toBe('needs-you')
+  })
+})
+
 describe('extractionCost', () => {
   it('prices a Sonnet batch request', () => {
     const cost = extractionCost({

@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { emptyCardForm, toCardInput } from '../cards/cardSchema'
+import { accuracyByModel, readingRow } from './accuracy'
+
+const saved = toCardInput({
+  ...emptyCardForm,
+  player: 'Ronald Acuña Jr.',
+  year: '2023',
+  set_name: 'Topps Chrome',
+  card_number: 'USC-1',
+  sport: 'Baseball',
+  team: 'Atlanta Braves',
+  parallel: 'Gold',
+})
+const reading = {
+  model: 'claude-sonnet-5-6',
+  player: 'Ronald Acuna Jr',
+  year: '2023',
+  set_name: 'Topps Chrome',
+  insert_name: '',
+  parallel: 'Gold',
+  card_number: 'usc1',
+  sport: 'Baseball',
+  team: 'Braves',
+  is_rookie: false,
+  is_auto: false,
+  is_relic: false,
+  serial_number: null,
+  print_run: null,
+}
+
+describe('readingRow', () => {
+  it('doesn’t count spelling as a mistake', () => {
+    expect(readingRow(reading, saved)).toMatchObject({ first_wrong: [], final_wrong: [] })
+  })
+
+  it('separates the first reading from what the second look fixed', () => {
+    const wrong = { ...reading, set_name: 'Topps', parallel: '' }
+    const row = readingRow({ ...wrong, lookup: { fields: { ...wrong, set_name: 'Topps Chrome' } } }, saved)
+    expect(row?.first_wrong).toEqual(['set_name', 'parallel'])
+    expect(row?.final_wrong).toEqual(['parallel'])
+  })
+
+  it('keeps nothing for a card the AI didn’t read', () => {
+    expect(readingRow(null, saved)).toBeNull()
+    expect(readingRow({ model: 'claude-sonnet-5-6' }, saved)).toBeNull()
+  })
+})
+
+describe('accuracyByModel', () => {
+  it('counts cards that needed no correction, and the usual mistakes', () => {
+    const row = (first_wrong: string[], final_wrong: string[], model = 'a') => ({ model, first_wrong, final_wrong })
+    const [a, b] = accuracyByModel([row([], []), row(['year'], []), row(['parallel'], ['parallel']), row([], [], 'b')])
+    expect(a).toEqual({ model: 'a', cards: 3, right: 2, rightFirst: 1, worst: [{ field: 'parallel', count: 1 }] })
+    expect(b.cards).toBe(1)
+  })
+})
