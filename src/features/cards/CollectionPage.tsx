@@ -9,6 +9,7 @@ import { buttonPrimary, buttonSecondary } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
 import { useSavedFilters } from '../../hooks/useSavedFilters'
 import { useSessionState } from '../../hooks/useSessionState'
+import { searchCards } from './cardSearch'
 import { CardList, CardTable } from './CardTable'
 import {
   countActiveFilters,
@@ -25,6 +26,9 @@ import { GroupList } from './GroupList'
 import { QuickFilters } from './QuickFilters'
 import { DEFAULT_SORTING, SORT_OPTIONS, useCardTable } from './useCardTable'
 
+/** While searching, the list keeps the search's own order until another sort is picked. */
+const BEST_MATCH: SortingState = []
+
 const sortKey = (s: SortingState) => s.map((c) => `${c.id}:${c.desc}`).join(',')
 
 type View = 'cards' | GroupBy
@@ -39,18 +43,29 @@ const VIEWS: [View, string, string][] = [
 export function CollectionPage() {
   const { data, isPending, error } = useCards()
   const cards = data ?? NO_CARDS
-  const [filters, setFilters] = useSessionState<CardFilters>('sports-cards:filters', emptyFilters)
+  const [filters, saveFilters] = useSessionState<CardFilters>('sports-cards:filters', emptyFilters)
   const [sorting, setSorting] = useSessionState<SortingState>('sports-cards:sorting', DEFAULT_SORTING)
+  const [searchSorting, setSearchSorting] = useSessionState<SortingState>('sports-cards:search-sorting', BEST_MATCH)
   const [showFilters, setShowFilters] = useState(false)
   const [view, setView] = useSessionState<View>('sports-cards:view', 'cards')
   const saved = useSavedFilters()
 
-  const filtered = useMemo(() => filterCards(cards, filters), [cards, filters])
-  const groups = useMemo(() => (view === 'cards' ? [] : groupCards(filtered, view)), [filtered, view])
+  const found = useMemo(() => searchCards(cards, filters.search), [cards, filters.search])
+  const filtered = useMemo(() => filterCards(cards, filters, found), [cards, filters, found])
+  const groups = useMemo(() => (view === 'cards' ? [] : groupCards(filtered, view, found)), [filtered, view, found])
   const summary = useMemo(() => summarize(cards), [cards])
-  const table = useCardTable(filtered, sorting, setSorting)
+  const activeSorting = found ? searchSorting : sorting
+  const changeSorting = found ? setSearchSorting : setSorting
+  const table = useCardTable(filtered, activeSorting, changeSorting)
   const activeFilters = countActiveFilters(filters)
-  const currentSort = sortKey(sorting)
+  const currentSort = sortKey(activeSorting)
+  const sortOptions = found ? [{ label: 'Best match', sorting: BEST_MATCH }, ...SORT_OPTIONS] : SORT_OPTIONS
+
+  function setFilters(next: CardFilters) {
+    saveFilters(next)
+    // Each new search starts at Best match again.
+    if (!next.search.trim()) setSearchSorting(BEST_MATCH)
+  }
 
   const headerActions = (
     <div className="flex items-center gap-3">
@@ -169,15 +184,15 @@ export function CollectionPage() {
               <select
                 value={currentSort}
                 onChange={(e) => {
-                  const option = SORT_OPTIONS.find((o) => sortKey(o.sorting) === e.target.value)
-                  if (option) setSorting(option.sorting)
+                  const option = sortOptions.find((o) => sortKey(o.sorting) === e.target.value)
+                  if (option) changeSorting(option.sorting)
                 }}
                 className="min-h-11 appearance-none bg-transparent pr-5 pl-2 text-right font-medium text-ink-200"
               >
-                {!SORT_OPTIONS.some((o) => sortKey(o.sorting) === currentSort) && (
+                {!sortOptions.some((o) => sortKey(o.sorting) === currentSort) && (
                   <option value={currentSort}>Custom</option>
                 )}
-                {SORT_OPTIONS.map((o) => (
+                {sortOptions.map((o) => (
                   <option key={o.label} value={sortKey(o.sorting)}>
                     {o.label}
                   </option>
@@ -186,6 +201,10 @@ export function CollectionPage() {
               <Icon name="chevron" size={14} className="pointer-events-none absolute right-0 text-ink-500" />
             </label>
           </div>
+
+          {found?.close && shownCount > 0 && (
+            <p className="mb-3 text-sm text-ink-300">No exact match. Showing the closest.</p>
+          )}
 
           {shownCount === 0 ? (
             <div className="px-6 py-14 text-center">

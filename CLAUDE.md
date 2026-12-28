@@ -43,6 +43,7 @@ src/
       cardSchema.ts    form values, Zod schema, toCardInput/fromCard, sticky fields
       cardText.ts      cardTitle(), setNameWarning()
       collection.ts    filterCards(), distinctValues(), summarize(), isSold(), groupCards() (Sets/Players/Teams views)
+      cardSearch.ts    searchCards(): forgiving search (accents, punctuation, typos) with a closeness score per card
       savedFilters.ts  named filters (chips above the list; stored per device by hooks/useSavedFilters)
       duplicates.ts    findDuplicates(): same card already in the collection (DuplicateNotice.tsx shows it)
       parallels.ts     matchParallel(): a set's parallel list names the parallel from the print run (and back);
@@ -262,32 +263,5 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - `submit` sends each card's front photo in the background, once (a card read again keeps its answer); `poll` compares. Same card: Claude's doubts about player, year, set and number are settled, saving a second look. Different card: second look with CardSight's candidates; still different goes to "Needs you" with both answers, unless the second look confirmed those fields from a source (then an amber note).
   - **Their terms (read 2026-12-28):** uploaded photos may be used to train their AI, no opt-out found. Their data may only be kept short-term, and never used to build a card database, as ground truth, or to benchmark recognition. So its answer is dropped at review, never goes in `scan_readings` or `checklist_entries` (a second look given its hints is learned from only with a web source), and isn't scored on the AI accuracy panel. Keep it that way.
 
-- **What's in the stack (built 2026-12-28, my request).** Scanning opens with one-tap sport buttons (MLB, NBA, NFL, NHL, Soccer, any other sport I own, Mixed) and an optional year and set; shown again on the Check step. The sport is remembered on the device, year and set are not. Stored as `card_scans.stack`; `stack.ts` in the function gives it to Claude as a strong starting point (the printed card still wins) for both looks, and narrows CardSight to that sport. The review form starts from it when the AI read nothing.
 
-## Roadmap
-- **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.
-- **Phase 1: MVP (built and deployed; waiting on my phone testing).** Card CRUD, quick-add form, list with search/sort/filter, CSV export and import (export doubles as a backup), PWA install, and a collection summary (cards, players, sets).
-- **Phase 2: Photos and AI card scanning (in progress).** Typing in about 1,000 cards by hand doesn't scale, so photos become the main way cards get in.
-  - **Storage:** a private Supabase Storage bucket. Front and back images per card, compressed on the client to WebP (max about 1600px, about 150 KB) with a thumbnail. Photos are taken with the phone camera via `<input capture>`. Add `front_image_path` and `back_image_path` columns through a migration.
-  - **Capture:** photograph several cards per shot, fronts first and then backs. Assume every card is in a penny sleeve plus a toploader, which makes glare the main risk. Cut each card out of the full-resolution photo before sending it to the model, because the model scales any image down to a 2576px long edge. Backs come out in mirror order when cards are flipped.
-  - **Extraction:** a Supabase Edge Function sends each card's front and back to Claude Sonnet 5.5 through the Batch API (half price), with the card identity rules and my existing set, insert and parallel names.
-    - Each field comes back marked as read from the card or inferred, for example a year recognized from the card design.
-    - Checklist web search runs only when the model is unsure.
-    - When glare hides a field, the model says so and asks for a retake rather than guessing.
-  - **Review:** results land in an inbox of draft cards. I confirm or fix each one, and nothing is saved until I confirm it.
-  - **Budget:** about $10–15 for the whole collection.
-  - **Test before scanning the collection:** about 20 tricky cards in toploaders, shot 9, 6 and 4 per photo and one at a time, each run with and without search. Compare errors and cost to choose the layout. I'm happy to iterate.
-- **Phase 3: Valuation.** A value dashboard (total, by sport and by player, top cards). Then evaluate a pricing source (SportsCardsPro/PriceCharting API is the leading candidate; eBay sold-comps data is restricted). Calls go through a Supabase Edge Function, and value history goes in a `price_history` table.
-- **Phase 4: eBay listing.** Connect eBay through OAuth via an Edge Function, using the eBay Sell Inventory API. Create a listing from a card, prefilling the title from the card's fields and attaching its photos. Track the listing status on the card (add status columns at that point).
-- **Later ideas:** tracking fields (storage location, tags, notes, want list), bulk edit, a collection view of existing duplicates.
-
-## Working conventions for Claude
-- Stay inside this project folder. Sibling folders, such as other projects in the same parent directory, are unrelated: don't read, search or edit them.
-- The schema changes only through new files in `supabase/migrations/`. Never edit an applied migration. Regenerate types after every schema change.
-- Keep components small. Data access goes in `hooks/`, never directly in components.
-- File names in one folder must differ by more than letter case (e.g. not `cardForm.ts` next to `CardForm.tsx`): Windows treats them as the same file. Pure logic uses descriptive names like `cardSchema.ts`.
-- Pure logic (validation, filtering, CSV, titles) lives in plain `.ts` modules with unit tests; components stay thin.
-- Don't add libraries beyond the stack above, or install new software on my machine, without asking.
-- Code work that builds toward the roadmap never needs my sign-off. Build it, and I'll ask for changes as I review.
-- Each phase ends with: `npm run build` and `npm run test` passing, a manual check on a phone-sized viewport, and a check that RLS blocks access without a session.
-- Commit and push to `main` (which deploys) as work completes; no need to ask. Ask only for important or hard-to-reverse actions: destructive data changes, schema changes that drop data, new services or accounts, installing software.
+- **Forgiving search (built 2026-12-28, my request):** `cardSearch.ts`. Accents and punctuation are ignored. A typed word that no card contains is matched as a typo (one slip in 4–7 letters, two in 8+; never in a word with a digit), and the list says "No exact match. Showing the closest." A word that some card does contain gets no near misses. While searching, the sort is "Best match" (whole word, then start of a word, then inside one); another sort can be picked for that search, and the usual sort returns when it's cleared.
