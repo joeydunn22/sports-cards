@@ -343,6 +343,45 @@ async function identifyScans(supabase: SupabaseClient, scans: (Scan & { extracti
   await Promise.all(running)
 }
 
+/**
+ * A batch's results; 'running' while it isn't done, 'gone' when they can't be had anymore (Anthropic keeps
+ * them 29 days). Without that last one, a single old batch would stop every newer card from being collected.
+ */
+async function batchResults(anthropic: Anthropic, batchId: string) {
+  try {
+    const batch = await anthropic.messages.batches.retrieve(batchId)
+    if (batch.processing_status !== 'ended') return 'running'
+    if (batch.archived_at || !batch.results_url) return 'gone'
+    return await anthropic.messages.batches.results(batchId)
+  } catch (err) {
+    if (err instanceof Anthropic.NotFoundError) return 'gone'
+    throw err
+  }
+}
+
+/** Cards whose batch is gone: a second look falls back to the first reading, a first reading can be sent again. */
+async function releaseLostScans(supabase: SupabaseClient, batchId: string): Promise<number> {
+  const { data: scans, error } = await supabase
+    .from('card_scans')
+    .select('id, status, extraction')
+    .eq('batch_id', batchId)
+    .in('status', ['processing', 'looking_up'])
+  if (error) throw error
+  for (const scan of scans) {
+    const update =
+      scan.status === 'looking_up'
+        ? { status: 'ready', extraction: { ...scan.extraction, lookup: { error: 'The checklist search expired. Showing the first reading.' } } }
+        : { status: 'failed', error: 'The AI’s answer expired before it was collected. Tap “Read again”.' }
+    const { error: updateError } = await supabase
+      .from('card_scans')
+      .update(update)
+      .eq('id', scan.id)
+      .eq('status', scan.status)
+    if (updateError) throw updateError
+  }
+  return scans.length
+}
+
 async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
   const { data: scans, error } = await supabase
     .from('card_scans')
@@ -363,12 +402,10 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
   const db = cardDatabase(supabase)
   const finished: Anthropic.Messages.MessageBatchIndividualResponse[] = []
   for (const batchId of batchIds) {
-    const batch = await anthropic.messages.batches.retrieve(batchId)
-    if (batch.processing_status !== 'ended') {
-      stillProcessing += scans.filter((s) => s.batch_id === batchId).length
-      continue
-    }
-    for await (const result of await anthropic.messages.batches.results(batchId)) finished.push(result)
+    const results = await batchResults(anthropic, batchId)
+    if (results === 'running') stillProcessing += scans.filter((s) => s.batch_id === batchId).length
+    else if (results === 'gone') updated += await releaseLostScans(supabase, batchId)
+    else for await (const result of results) finished.push(result)
   }
 
   // First readings, and the baseball sets among them seen for the first time: their Cardpedia page goes
@@ -961,12 +998,20 @@ async function pollParallels(supabase: SupabaseClient, anthropic: Anthropic) {
   let stillPending = 0
   let updated = 0
   for (const batchId of [...new Set(pending.map((r) => r.batch_id).filter(Boolean))] as string[]) {
-    const batch = await anthropic.messages.batches.retrieve(batchId)
-    if (batch.processing_status !== 'ended') {
+    const results = await batchResults(anthropic, batchId)
+    if (results === 'running') {
       stillPending += pending.filter((r) => r.batch_id === batchId).length
       continue
     }
-    for await (const result of await anthropic.messages.batches.results(batchId)) {
+    if (results === 'gone') {
+      const { error: lostError } = await supabase
+        .from('parallel_fetches')
+        .update({ status: 'failed', error: 'The answer expired before it was collected.' })
+        .eq('batch_id', batchId)
+      if (lostError) throw lostError
+      continue
+    }
+    for await (const result of results) {
       const row = byId.get(result.custom_id)
       if (!row) continue
       if (result.result.type === 'succeeded') {
