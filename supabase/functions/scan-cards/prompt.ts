@@ -66,8 +66,10 @@ Other fields:
 - team: the team shown on the card, as its full common name, such as "Baltimore Orioles".
 - is_rookie: true when the card has an RC logo or a printed rookie designation.
 - is_auto: true when the card is signed (on-card or sticker autograph).
-- is_relic: true when the card holds any piece of memorabilia: a jersey swatch, a patch, a bat or ball piece.
+- is_relic: true when the card holds any piece of memorabilia: a jersey swatch, a patch, a bat or ball piece. When the card or its slab label calls it a patch, relic, jersey or other memorabilia card, that settles it: don't mark is_relic uncertain or ask for a lookup because you can't judge the piece itself from the photo.
 - serial_number and print_run: from a stamped serial such as "23/99" (serial 23, print run 99); a 1/1 is 1 and 1. Use null for both when the card is not serial numbered.
+
+Some cards are sealed in a slab from a grading company (PSA, BGS, SGC, CGC and others). The company examined the card in hand, so its label is the best source there is: take what it states (year, set, insert, parallel, player, card number, autograph, memorabilia) as read from the card, and don't mark those fields uncertain unless the label is hard to read or the card plainly contradicts it. "Authentic" instead of a number grade means the card was verified as genuine; it is not a reason for doubt. Labels abbreviate and run names together, so still split them into set_name, insert_name and parallel by the rules above. A serial number that fits a known print run of that set is further confirmation.
 
 When the collector already uses a name for the same thing, use their exact spelling. Their existing names:
 - Sets: ${list(known.set_name)}

@@ -83,6 +83,24 @@ export function asExtraction(value: Json | null): Extraction | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Extraction) : null
 }
 
+const MEMORABILIA = /\b(relics?|patch(es)?|memorabilia|swatch(es)?|materials?|game[- ](used|worn)|jerseys?(?! numbers?\b))\b/i
+/** Patches made for the card rather than worn by anyone: the name alone doesn't settle those. */
+const MADE_FOR_THE_CARD = /\b(manufactured|commemorative)\b/i
+
+/**
+ * The AI doubted or guessed Relic, but the card's own name says it holds memorabilia ("Triple Threads
+ * Patches"), so there's nothing to ask. A Relic answer the AI was sure of is left alone, and a doubt
+ * about the name itself still shows on that field.
+ */
+function relicByName(e: Extraction): boolean {
+  const lookup = e.lookup?.fields ? e.lookup : null
+  const doubts = [...(e.inferred_fields ?? []), ...((lookup ? lookup.still_uncertain : e.uncertain_fields) ?? [])]
+  if (!doubts.includes('is_relic')) return false
+  const card = { ...e, ...lookup?.fields }
+  const name = [card.set_name, card.insert_name, card.parallel].join(' ')
+  return MEMORABILIA.test(name) && !MADE_FOR_THE_CARD.test(name)
+}
+
 const TEXT_FIELDS = ['player', 'year', 'set_name', 'insert_name', 'parallel', 'card_number', 'sport', 'team'] as const
 const FLAG_FIELDS = ['is_rookie', 'is_auto', 'is_relic'] as const
 
@@ -98,7 +116,7 @@ export function extractionToForm(extraction: Extraction, fallback: CardFormValue
   for (const field of FLAG_FIELDS) {
     if (typeof e[field] === 'boolean') values[field] = e[field]
   }
-  if (e.is_patch) values.is_relic = true
+  if (e.is_patch || relicByName(extraction)) values.is_relic = true
   if (e.serial_number !== undefined) values.serial_number = e.serial_number == null ? '' : String(e.serial_number)
   if (e.print_run !== undefined) values.print_run = e.print_run == null ? '' : String(e.print_run)
   return values
@@ -153,6 +171,12 @@ function shown(value: unknown): string {
 
 /** Per-field flags shown under the form inputs so the collector knows what to double-check. */
 export function fieldNotes(e: Extraction): FieldNotes {
+  const notes = allNotes(e)
+  if (relicByName(e)) delete notes.is_relic
+  return notes
+}
+
+function allNotes(e: Extraction): FieldNotes {
   const notes: FieldNotes = {}
   const note = (field: string, text: string) => (notes[field as keyof CardFormValues] = text)
   const lookup = e.lookup?.fields ? e.lookup : null

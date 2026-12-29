@@ -215,3 +215,31 @@ describe('readUnnumbered', () => {
     expect(readUnnumbered({ print_run: null, lookup: { fields: { print_run: 99 } } })).toBe(false)
   })
 })
+
+describe('a relic named as one', () => {
+  const trout = { player: 'Mike Trout', insert_name: 'Triple Patches', is_relic: false, uncertain_fields: ['is_relic'] }
+
+  it('is not questioned when the name says it holds memorabilia', () => {
+    expect(extractionToForm(trout, emptyCardForm).is_relic).toBe(true)
+    expect(fieldNotes(trout).is_relic).toBeUndefined()
+    expect(fieldNotes({ ...trout, uncertain_fields: [], inferred_fields: ['is_relic'] }).is_relic).toBeUndefined()
+  })
+
+  it('is not questioned after a second look either, and other doubts stay', () => {
+    const lookup = { fields: { ...trout }, still_uncertain: ['is_relic', 'parallel'] }
+    const notes = fieldNotes({ ...trout, lookup })
+    expect(notes.is_relic).toBeUndefined()
+    expect(notes.parallel).toMatch(/didn’t settle/)
+  })
+
+  it('keeps the doubt when the name does not settle it', () => {
+    for (const insert_name of ['Future Stars', 'Jersey Numbers', 'Commemorative Patch']) {
+      expect(fieldNotes({ ...trout, insert_name }).is_relic).toBeDefined()
+      expect(extractionToForm({ ...trout, insert_name }, emptyCardForm).is_relic).toBe(false)
+    }
+  })
+
+  it('leaves an answer the AI was sure of alone', () => {
+    expect(extractionToForm({ ...trout, uncertain_fields: [] }, emptyCardForm).is_relic).toBe(false)
+  })
+})

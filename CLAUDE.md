@@ -262,6 +262,8 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **`scan_readings`** keeps the AI's full answer next to what I saved, one row per reviewed scan. More → AI accuracy shows, per model, how many cards needed no correction and what gets corrected most.
   - Sonnet 5.6 is the default; Opus 5.6 and the 5.5 models can be picked on More or per card with "Read again".
 
+- **Slabs and named relics (2026-12-29, my request after a CGC Authentic Trout "Patches" card was questioned):** the prompt takes a grading company's label as the best source, "Authentic" included. A doubted Relic is settled as yes when the set, insert or parallel says patch, relic, jersey and so on (`relicByName()` in `extraction.ts`); manufactured and commemorative patches keep the doubt.
+
 - **CardSight as a second identifier (built 2026-12-28, my request; untested with real cards).** cardsight.ai matches the card's picture against its own catalog while Claude reads what's printed; `cardsight.ts` in the function compares the two.
   - On only while the `CARDSIGHT_API_KEY` Edge Function secret exists; without it nothing is sent there. Free plan: 750 cards a month, hard cap. Over the cap, or if it fails, cards go on with Claude alone and the review page says so.
   - `submit` sends each card's front photo in the background, once (a card read again keeps its answer); `poll` compares. Same card: Claude's doubts about player, year, set and number are settled, saving a second look. Different card: second look with CardSight's candidates; still different goes to "Needs you" with both answers, unless the second look confirmed those fields from a source (then an amber note).
