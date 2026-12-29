@@ -36,7 +36,7 @@ export default defineConfig({
     tailwindcss(),
     versionFile(),
     VitePWA({
-      // New deploys activate on the next app launch; no "update available" prompt needed.
+      // New deploys install by themselves; useAutoUpdate reloads the app onto them at a quiet moment.
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {

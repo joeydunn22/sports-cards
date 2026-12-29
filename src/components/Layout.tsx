@@ -1,4 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { useAutoUpdate } from '../hooks/useAutoUpdate'
 import { Icon, type IconName } from './Icon'
 import { SavedFlash } from './SavedFlash'
 
@@ -17,6 +18,7 @@ function isTaskPage(pathname: string) {
 
 export function Layout() {
   const { pathname } = useLocation()
+  useAutoUpdate()
   const showTabs = !isTaskPage(pathname)
 
   return (

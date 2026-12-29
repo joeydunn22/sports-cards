@@ -280,6 +280,8 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - Known limits: a back flipped sideways is saved sideways (Rotate in the editor's Crop tab); cards that touch may need their outlines fixed by hand.
   - Never commit my card photos: the repo is public.
 
+- **Updates by themselves (built 2026-12-29, my request):** the app checks `version.json` on opening, on coming back to it and every 5 minutes, and reloads onto a new version without the Update button (`useAutoUpdate.ts`, `autoUpdate.ts`). Only on Collection and the scan inbox, and never while something is saving, a dialog is open or I'm typing; anywhere else it waits. One reload per version, so a failed update can't loop; the Update button is the backup.
+
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.
 - **Phase 1: MVP (built and deployed; waiting on my phone testing).** Card CRUD, quick-add form, list with search/sort/filter, CSV export and import (export doubles as a backup), PWA install, and a collection summary (cards, players, sets).
