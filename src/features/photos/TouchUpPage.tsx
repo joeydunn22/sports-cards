@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
 import { NO_CARDS, useCards, useSaveTouchUps, type PhotoReplacement } from '../../hooks/useCards'
-import { CHANGE_LABELS } from '../../lib/photoEdit'
+import { CHANGE_LABELS } from '../../lib/autoTouchUp'
 import type { Card } from '../../types/card'
 import { cardTitle } from '../cards/cardText'
 import { BATCH_SIZE, touchUpQueue, useTouchUpBatch, type Batch, type CardResult } from './useTouchUpBatch'
@@ -46,14 +46,18 @@ export function TouchUpPage() {
   async function saveBatch() {
     if (!batch) return
     const replacements: PhotoReplacement[] = batch.changed.flatMap(({ card, sides }) =>
-      sides.filter((s) => pickOf(card.id, s.side) === 'after').map((s) => ({ card, side: s.side, crop: s.crop })),
+      sides.flatMap(({ side, crop, original }) => {
+        const kept = pickOf(card.id, side) === 'after' ? crop : original
+        return kept ? [{ card, side, crop: kept }] : []
+      }),
     )
+    const improvedCount = batch.changed.flatMap(({ card, sides }) => sides.filter((s) => pickOf(card.id, s.side) === 'after')).length
     const failed = new Set(batch.failed.map((c) => c.id))
     const checkedIds = batch.cards.filter((c) => !failed.has(c.id)).map((c) => c.id)
-    await save.mutateAsync({ replacements, checkedIds })
+    await save.mutateAsync({ replacements: [...replacements, ...batch.flagged], checkedIds })
     setSkipped((s) => new Set([...s, ...failed]))
     setChecked((n) => n + checkedIds.length)
-    setImproved((n) => n + replacements.length)
+    setImproved((n) => n + improvedCount)
     setPicks({})
   }
 
@@ -101,7 +105,7 @@ export function TouchUpPage() {
           </p>
           {bar}
           <p className="text-sm text-ink-400">
-            Cropping to the card, filling glare and fixing the lighting, here on your phone at no cost. You’ll see
+            Cropping to the card and fixing the lighting, here on your phone at no cost. You’ll see
             before and after for every change.
           </p>
         </section>

@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { boxesFor, cardSpots, initialOrder, swap, type CapturedPhoto } from './captureState'
+import type { Outline } from '../../lib/cardFinder'
+import { cardSpots, initialOrder, swap, type CapturedPhoto } from './captureState'
 
-const box = (x: number) => ({ x, y: 0.1, w: 0.2, h: 0.3 })
-
-function photo(id: string, autoBoxes = [box(0.1)], layout: CapturedPhoto['layout'] = 'auto'): CapturedPhoto {
-  return { id, file: new File([], `${id}.jpg`), url: '', width: 4000, height: 3000, autoBoxes, layout }
+const outline = (x: number): Outline => {
+  const quad: Outline['quad'] = [{ x, y: 0.1 }, { x: x + 0.2, y: 0.1 }, { x: x + 0.2, y: 0.4 }, { x, y: 0.4 }]
+  return { quad, holder: quad }
 }
-
-describe('boxesFor', () => {
-  it('uses detected boxes in auto mode and a grid otherwise', () => {
-    expect(boxesFor(photo('a', [box(0.1), box(0.5)]))).toHaveLength(2)
-    expect(boxesFor(photo('a', [box(0.1)], '2x3'))).toHaveLength(6)
-  })
-})
+const photo = (id: string, outlines: Outline[]): CapturedPhoto => ({ id, file: new File([], `${id}.jpg`), url: '', width: 4000, height: 3000, outlines })
 
 describe('cardSpots', () => {
   it('lists cards photo by photo, keeping each photo’s order', () => {
-    const spots = cardSpots([photo('a', [box(0.1), box(0.5)]), photo('b', [box(0.3)])])
-    expect(spots.map((s) => [s.photo.id, s.box.x])).toEqual([
+    const spots = cardSpots([photo('a', [outline(0.1), outline(0.5)]), photo('b', [outline(0.3)])])
+    expect(spots.map((s) => [s.photo.id, s.outline.quad[0].x])).toEqual([
       ['a', 0.1],
       ['a', 0.5],
       ['b', 0.3],

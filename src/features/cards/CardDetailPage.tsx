@@ -129,13 +129,26 @@ function StepLink({ to, state, label, flip }: { to?: string; state: unknown; lab
 function PhotoCarousel({ card }: { card: Card }) {
   const [shown, setShown] = useState(0)
   const [open, setOpen] = useState<string | null>(null)
-  const sides = (
-    [
-      ['front', card.front_image_path],
-      ['back', card.back_image_path],
-    ] as const
-  ).filter(([, path]) => path)
-  if (sides.length === 0) return null
+  const all = [
+    ['front', card.front_image_path],
+    ['back', card.back_image_path],
+  ] as const
+  const sides = all.filter(([, path]) => path)
+  const missing = all.filter(([, path]) => !path)
+  const addLinks = missing.length > 0 && (
+    <div className="mt-3 flex justify-center gap-2">
+      {missing.map(([side]) => (
+        <Link
+          key={side}
+          to={`/cards/${card.id}/photo/${side}/new`}
+          className="flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-ink-400 active:bg-ink-800"
+        >
+          <Icon name="camera" size={16} /> Add {side} photo
+        </Link>
+      ))}
+    </div>
+  )
+  if (sides.length === 0) return addLinks
 
   return (
     <div className="mt-2">
@@ -169,6 +182,7 @@ function PhotoCarousel({ card }: { card: Card }) {
           ))}
         </div>
       )}
+      {addLinks}
       {open && <Lightbox path={open} onClose={() => setOpen(null)} />}
     </div>
   )

@@ -28,7 +28,7 @@ const SAME_LINE = 6
 const MIN_COVERAGE = 0.7
 /** Standard cards are 2.5 × 3.5 in; a little more or less allows for the camera angle. Toploaders are 0.75. */
 export const CARD_RATIO = 63.5 / 88.9
-const RATIO_TOLERANCE = 0.035
+export const RATIO_TOLERANCE = 0.035
 /** The card must fill at least this share of the photo. */
 const MIN_SHARE = 0.1
 /** A rectangle at least this wide for its height is a toploader (0.75) rather than a card (0.714). */
@@ -44,9 +44,17 @@ const MAX_INSET = 0.12
  * Edge pixels for edges running up and down (`up`) and across (`across`), each widened by a pixel either side
  * across the edge so a straight line a pixel off still runs along it.
  */
-type Edges = { up: Uint8Array; across: Uint8Array; width: number; height: number }
+export type Edges = {
+  up: Uint8Array
+  across: Uint8Array
+  /** How strong the change of colour is sideways and up-down at each pixel (Sobel). */
+  gx: Float32Array
+  gy: Float32Array
+  width: number
+  height: number
+}
 /** A straight line: `vertical` lines are x = a + b·(y − h/2), others y = a + b·(x − w/2), in pixels. */
-type Line = { vertical: boolean; a: number; b: number; score: number }
+export type Line = { vertical: boolean; a: number; b: number; score: number }
 
 /** What was found: the quad to crop to, and the toploader around it when the crop was tightened to the card. */
 export type CardOutline = { quad: Quad; toploader: Quad | null }
@@ -126,7 +134,7 @@ function largestRect(
  * Edge pixels: where the smoothed colour changes clearly, mostly in one direction, and most there (a ridge
  * across the edge). Colour, not just brightness: a teal card on grey plastic is about as bright as the plastic.
  */
-function edgeMap(pixels: Pixels): Edges {
+export function edgeMap(pixels: Pixels): Edges {
   const { width, height, data } = pixels
   const gx = new Float32Array(width * height)
   const gy = new Float32Array(width * height)
@@ -161,7 +169,7 @@ function edgeMap(pixels: Pixels): Edges {
       }
     }
   }
-  return { up, across, width, height }
+  return { up, across, gx, gy, width, height }
 }
 
 /** 3×3 average, done as a pass across and a pass down. */
@@ -234,19 +242,19 @@ function lineCandidates({ up, across, width, height }: Edges, vertical: boolean)
 }
 
 /** Where a vertical line crosses a horizontal one. */
-function meet(v: Line, h: Line, { width, height }: Edges): Point {
+export function meet(v: Line, h: Line, { width, height }: Edges): Point {
   const cx = width / 2
   const cy = height / 2
   const x = (v.a + v.b * (h.a - h.b * cx - cy)) / (1 - v.b * h.b)
   return { x, y: h.a + h.b * (x - cx) }
 }
 
-function polygonArea(pts: Point[]): number {
+export function polygonArea(pts: Point[]): number {
   return Math.abs(pts.reduce((sum, a, i) => sum + a.x * pts[(i + 1) % pts.length].y - pts[(i + 1) % pts.length].x * a.y, 0)) / 2
 }
 
 /** Short side over long side, either way up. */
-function shapeRatio([tl, tr, br, bl]: Point[]): number {
+export function shapeRatio([tl, tr, br, bl]: Point[]): number {
   const d = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y)
   const w = (d(tl, tr) + d(bl, br)) / 2
   const h = (d(tl, bl) + d(tr, br)) / 2
@@ -254,7 +262,7 @@ function shapeRatio([tl, tr, br, bl]: Point[]): number {
 }
 
 /** Share of a side, from corner to corner (the last 4% each end skipped), that runs along an edge. */
-function sideCoverage(edges: Edges, p: Point, q: Point, vertical: boolean): number {
+export function sideCoverage(edges: Edges, p: Point, q: Point, vertical: boolean): number {
   const length = Math.hypot(q.x - p.x, q.y - p.y)
   const n = Math.max(10, Math.round(length))
   let hits = 0

@@ -1,8 +1,10 @@
 import { useState, type ChangeEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
+import type { Outline } from '../../lib/cardFinder'
 import { findCards, loadImage } from '../../lib/photos'
-import { boxesFor, GRID_LAYOUTS, type CapturedPhoto, type Layout } from './captureState'
+import type { CapturedPhoto } from './captureState'
+import { OutlineEditor } from './OutlineEditor'
 
 type PhotoStepProps = {
   photos: CapturedPhoto[]
@@ -24,15 +26,14 @@ export function PhotoStep({ photos, onChange }: PhotoStepProps) {
     try {
       for (const file of files) {
         const img = await loadImage(file)
-        const autoBoxes = findCards(img)
+        const outlines = await findCards(img)
         added.push({
           id: crypto.randomUUID(),
           file,
           url: URL.createObjectURL(file),
           width: img.naturalWidth,
           height: img.naturalHeight,
-          autoBoxes,
-          layout: autoBoxes.length > 0 ? 'auto' : '1x1',
+          outlines,
         })
       }
     } catch {
@@ -43,8 +44,8 @@ export function PhotoStep({ photos, onChange }: PhotoStepProps) {
     }
   }
 
-  function setLayout(id: string, layout: Layout) {
-    onChange(photos.map((p) => (p.id === id ? { ...p, layout } : p)))
+  function setOutlines(id: string, outlines: Outline[]) {
+    onChange(photos.map((p) => (p.id === id ? { ...p, outlines } : p)))
   }
 
   function remove(id: string) {
@@ -54,70 +55,26 @@ export function PhotoStep({ photos, onChange }: PhotoStepProps) {
   }
 
   // Card numbers run on across photos: photo 2 starts where photo 1 left off.
-  const firstNumbers = photos.map((_, i) => photos.slice(0, i).reduce((n, p) => n + boxesFor(p).length, 0))
+  const firstNumbers = photos.map((_, i) => photos.slice(0, i).reduce((n, p) => n + p.outlines.length, 0))
   return (
     <div className="flex flex-col gap-3">
-      {photos.map((photo, photoIndex) => {
-        const boxes = boxesFor(photo)
-        const first = firstNumbers[photoIndex]
-        return (
-          <section key={photo.id} className={`${panel} overflow-hidden`}>
-            <div className="relative">
-              <img src={photo.url} alt="" className="block w-full" />
-              {boxes.map((box, i) => (
-                <div
-                  key={i}
-                  className="absolute rounded-md border-2 border-accent-400 bg-accent-400/10"
-                  style={{
-                    left: `${box.x * 100}%`,
-                    top: `${box.y * 100}%`,
-                    width: `${box.w * 100}%`,
-                    height: `${box.h * 100}%`,
-                  }}
-                >
-                  <span className="absolute top-1 left-1 grid size-6 place-items-center rounded-full bg-accent-500 text-xs font-bold text-ink-950">
-                    {first + i + 1}
-                  </span>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => remove(photo.id)}
-                aria-label="Remove photo"
-                className="absolute top-2 right-2 grid size-11 place-items-center rounded-full bg-ink-950/80 text-ink-200"
-              >
-                <Icon name="close" size={20} />
-              </button>
-            </div>
-            <div className="flex flex-col gap-2 p-3">
-              <p className="text-sm">
-                {photo.layout === 'auto' ? (
-                  <>
-                    Found <strong>{boxes.length}</strong> {boxes.length === 1 ? 'card' : 'cards'}. Wrong? Pick how many
-                    are in the photo:
-                  </>
-                ) : (
-                  <>
-                    Split into a grid of <strong>{boxes.length}</strong>.
-                  </>
-                )}
-              </p>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cards in this photo">
-                {photo.autoBoxes.length > 0 && (
-                  <LayoutChip active={photo.layout === 'auto'} onClick={() => setLayout(photo.id, 'auto')}>
-                    Auto
-                  </LayoutChip>
-                )}
-                {GRID_LAYOUTS.map((g) => (
-                  <LayoutChip key={g.layout} active={photo.layout === g.layout} onClick={() => setLayout(photo.id, g.layout)}>
-                    {g.label}
-                  </LayoutChip>
-                ))}
-              </div>
-            </div>
-          </section>
-        )
-      })}
+      {photos.map((photo, i) => (
+        <section key={photo.id} className={`${panel} relative overflow-hidden`}>
+          <OutlineEditor
+            url={photo.url}
+            outlines={photo.outlines}
+            first={firstNumbers[i]}
+            onChange={(outlines) => setOutlines(photo.id, outlines)}
+          />
+          <button
+            type="button"
+            onClick={() => remove(photo.id)}
+            className="min-h-11 w-full border-t border-ink-800 text-sm text-ink-400"
+          >
+            Remove photo
+          </button>
+        </section>
+      ))}
 
       {error && <p className="rounded-xl bg-red-950/60 px-3 py-2 text-sm text-red-300">{error}</p>}
 
@@ -132,20 +89,5 @@ export function PhotoStep({ photos, onChange }: PhotoStepProps) {
         </label>
       </div>
     </div>
-  )
-}
-
-function LayoutChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`min-h-11 min-w-11 rounded-full border px-3 text-sm font-medium ${
-        active ? 'border-accent-400 bg-accent-500 text-ink-950' : 'border-ink-700 bg-ink-900 text-ink-300'
-      }`}
-    >
-      {children}
-    </button>
   )
 }

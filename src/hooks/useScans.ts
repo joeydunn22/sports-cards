@@ -120,8 +120,8 @@ export function useCreateScans() {
       const userId = await currentUserId()
       for (const [index, item] of items.entries()) {
         const id = crypto.randomUUID()
-        const front = photoPath(userId, id, 'front', item.front.photo.ext, item.front.flat, item.front.auto)
-        const back = item.back ? photoPath(userId, id, 'back', item.back.photo.ext, item.back.flat, item.back.auto) : null
+        const front = photoPath(userId, id, 'front', item.front.photo.ext, item.front)
+        const back = item.back ? photoPath(userId, id, 'back', item.back.photo.ext, item.back) : null
         const frontRaw = rawPhotoPath(userId, id, 'front', item.front.raw.ext)
         const backRaw = item.back ? rawPhotoPath(userId, id, 'back', item.back.raw.ext) : null
         await uploadPhoto(front, item.front.photo)

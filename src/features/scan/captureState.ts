@@ -1,15 +1,4 @@
-import { gridBoxes, type Box } from '../../lib/cardDetect'
-
-/** How the cards in one photo were found: automatically, or a grid the user picked. */
-export type Layout = 'auto' | `${number}x${number}`
-
-export const GRID_LAYOUTS: { layout: Layout; label: string }[] = [
-  { layout: '1x1', label: '1' },
-  { layout: '1x2', label: '2' },
-  { layout: '2x2', label: '4' },
-  { layout: '2x3', label: '6' },
-  { layout: '3x3', label: '9' },
-]
+import type { Outline } from '../../lib/cardFinder'
 
 export type CapturedPhoto = {
   id: string
@@ -18,22 +7,16 @@ export type CapturedPhoto = {
   /** Pixel size, for drawing crops at the right proportions. */
   width: number
   height: number
-  autoBoxes: Box[]
-  layout: Layout
-}
-
-export function boxesFor(photo: Pick<CapturedPhoto, 'autoBoxes' | 'layout'>): Box[] {
-  if (photo.layout === 'auto') return photo.autoBoxes
-  const [rows, cols] = photo.layout.split('x').map(Number)
-  return gridBoxes(rows, cols)
+  /** The cards in it, in reading order: found automatically, then fixed by hand where needed. */
+  outlines: Outline[]
 }
 
 /** One card's spot within a photo. */
-export type CardSpot = { photo: CapturedPhoto; box: Box }
+export type CardSpot = { photo: CapturedPhoto; outline: Outline }
 
 /** Every card across a step's photos, in the order they were shot (reading order within each photo). */
 export function cardSpots(photos: CapturedPhoto[]): CardSpot[] {
-  return photos.flatMap((photo) => boxesFor(photo).map((box) => ({ photo, box })))
+  return photos.flatMap((photo) => photo.outlines.map((outline) => ({ photo, outline })))
 }
 
 /**

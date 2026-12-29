@@ -5,7 +5,9 @@ import { buttonPrimary, buttonSecondary } from '../../components/ui'
 import { useCards, useReplaceCardPhoto } from '../../hooks/useCards'
 import { usePhotoImage } from '../../hooks/usePhotos'
 import { touchUpInBackground } from '../../lib/backgroundTouchUp'
+import type { TouchUpChange } from '../../lib/autoTouchUp'
 import type { Pixels } from '../../lib/cardDetect'
+import { hasGlare } from '../../lib/glare'
 import {
   fillGlare,
   FULL_FRAME,
@@ -15,10 +17,9 @@ import {
   rotateQuarter,
   warpPerspective,
   type Quad,
-  type TouchUpChange,
 } from '../../lib/photoEdit'
 import { adjustLight } from '../../lib/photoLight'
-import { drawPixels, finishPhoto, imagePixels, isFlatPhoto, PHOTO_MAX_EDGE, type Side } from '../../lib/photos'
+import { drawPixels, finishPhoto, imagePixels, isFlatPhoto, isGlarePhoto, PHOTO_MAX_EDGE, type Side } from '../../lib/photos'
 import type { Card } from '../../types/card'
 import { AutoFixPanel } from './AutoFixPanel'
 import { cardTitle } from './cardText'
@@ -38,10 +39,11 @@ const MODES: { mode: Mode; label: string }[] = [
 const UNDO_LIMIT = 8
 
 /**
- * `flat`: the photo is straightened to the card (saved with the `-flat` marker). `changes`: this step is an
+ * `flat`: the photo is straightened to the card (saved with the `-flat` marker). `glare`: part of it is lost under
+ * glare (`-glare`). `changes`: this step is an
  * Auto fix result, with what it changed ([] when it found nothing to change).
  */
-type Step = { pixels: Pixels; flat: boolean; changes: TouchUpChange[] | null }
+type Step = { pixels: Pixels; flat: boolean; glare: boolean; changes: TouchUpChange[] | null }
 
 const isFullFrame = (quad: Quad) => quad.every((p, i) => p.x === FULL_FRAME[i].x && p.y === FULL_FRAME[i].y)
 
@@ -86,7 +88,7 @@ type PhotoEditorProps = { card: Card; side: Side; path: string; image: HTMLImage
 function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
   const navigate = useNavigate()
   const replace = useReplaceCardPhoto()
-  const original = useMemo<Step>(() => ({ pixels: imagePixels(image), flat: isFlatPhoto(path), changes: null }), [image, path])
+  const original = useMemo<Step>(() => ({ pixels: imagePixels(image), flat: isFlatPhoto(path), glare: isGlarePhoto(path), changes: null }), [image, path])
   const [current, setCurrent] = useState<Step>(original)
   const [history, setHistory] = useState<Step[]>([])
   const [mode, setMode] = useState<Mode>('auto')
@@ -130,16 +132,13 @@ function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
     }, 30)
   }
 
-  /** Trim and straighten (unless already straight), glare, lighting: the same pass as the automatic touch-up. */
+  /** Trim and straighten (unless already straight), lighting: the same pass as the automatic touch-up. */
   async function autoFix() {
     setBusy(true)
     setError(null)
     try {
-      const { pixels, changes } = await touchUpInBackground(current.pixels, {
-        straighten: !current.flat,
-        maxEdge: PHOTO_MAX_EDGE,
-      })
-      push({ pixels, flat: current.flat || changes.includes('straightened'), changes })
+      const { pixels, changes, glare } = await touchUpInBackground(current.pixels, { flat: current.flat, maxEdge: PHOTO_MAX_EDGE })
+      push({ pixels, flat: current.flat || changes.includes('straightened'), glare, changes })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -150,8 +149,8 @@ function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
   function straighten() {
     run(() => {
       const size = outputSize(quad, current.pixels.width, current.pixels.height, PHOTO_MAX_EDGE)
-      setMode('auto') // shows the result, with Auto fix for the glare and lighting
-      return { pixels: warpPerspective(current.pixels, quad, size.width, size.height), flat: true, changes: null }
+      setMode('auto') // shows the result, with Auto fix for the lighting
+      return { ...current, pixels: warpPerspective(current.pixels, quad, size.width, size.height), flat: true, changes: null }
     })
   }
 
@@ -170,16 +169,16 @@ function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
     setCurrent(previous)
   }
 
-  function cancel() {
+  function leave(to: string) {
     if (edited && !window.confirm('Discard your changes to this photo?')) return
-    navigate(backTo)
+    navigate(to)
   }
 
   async function save() {
     setBusy(true)
     setError(null)
     try {
-      const crop = await finishPhoto(drawPixels(current.pixels), current.flat)
+      const crop = await finishPhoto(drawPixels(current.pixels), { flat: current.flat, glare: current.glare })
       await replace.mutateAsync({ card, side, crop })
       navigate(backTo)
     } catch (e) {
@@ -195,9 +194,19 @@ function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
           <h1 className="text-xl font-bold tracking-tight">{side === 'front' ? 'Front' : 'Back'} photo</h1>
           <p className="truncate text-sm text-ink-400">{cardTitle(card)}</p>
         </div>
-        <button type="button" onClick={cancel} className="min-h-11 shrink-0 px-2 text-sm font-medium text-accent-400">
-          Cancel
-        </button>
+        <div className="flex shrink-0 gap-1 text-sm font-medium">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => leave(`${backTo}/photo/${side}/new`)}
+            className="flex min-h-11 items-center gap-1.5 px-2 text-ink-200"
+          >
+            <Icon name="camera" size={16} /> Retake
+          </button>
+          <button type="button" onClick={() => leave(backTo)} className="min-h-11 px-2 text-accent-400">
+            Cancel
+          </button>
+        </div>
       </header>
 
       <div className="grid grid-cols-4 gap-1 rounded-full bg-ink-900 p-1 text-center text-sm font-medium" role="tablist">
@@ -263,7 +272,12 @@ function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
           <TouchUpCanvas
             pixels={current.pixels}
             busy={busy}
-            onFill={(mask) => run(() => ({ ...current, pixels: fillGlare(current.pixels, mask), changes: null }))}
+            onFill={(mask) =>
+              run(() => {
+                const pixels = fillGlare(current.pixels, mask)
+                return { ...current, pixels, glare: hasGlare(pixels), changes: null }
+              })
+            }
           />
         </>
       )}

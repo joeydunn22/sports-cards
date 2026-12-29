@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary } from '../../components/ui'
 import type { Pixels } from '../../lib/cardDetect'
-import { CHANGE_LABELS, type TouchUpChange } from '../../lib/photoEdit'
+import { CHANGE_LABELS, type TouchUpChange } from '../../lib/autoTouchUp'
 import { drawPixels } from '../../lib/photos'
 import { PhotoFrame } from './PhotoFrame'
 
@@ -76,7 +76,7 @@ export function AutoFixPanel({ pixels, original, changes, busy, onAuto }: AutoFi
         )}
       </div>
       {!changes && (
-        <p className="mt-2 text-center text-xs text-ink-500">Crops to the card, fills glare and fixes the lighting in one tap.</p>
+        <p className="mt-2 text-center text-xs text-ink-500">Crops to the card and fixes the lighting in one tap.</p>
       )}
     </>
   )

@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
 import { useCreateScans, useReadScans, type ScanCrop, type ScanUpload } from '../../hooks/useScans'
 import { TOUCH_UP_PARALLEL } from '../../lib/backgroundTouchUp'
+import { quadBox } from '../../lib/cardFinder'
 import { cropCard, cropRaw, loadImage } from '../../lib/photos'
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
@@ -17,9 +18,10 @@ import { StackPicker } from './StackPicker'
 type Step = 'fronts' | 'backs' | 'pairs'
 
 const TIPS = [
-  'Lay cards on a dark, non-shiny surface with a finger’s width between them.',
+  'Any number of cards, in any layout, with about a finger’s width between them.',
+  'A plain dark cloth works best; carpet is fine too.',
   'Use soft, even light from the side. No flash, and no lamp straight overhead.',
-  'Hold the phone flat above the cards so the whole layout fills the frame.',
+  'Hold the phone flat above the cards with every card fully in the frame.',
 ]
 
 export function CapturePage() {
@@ -208,7 +210,7 @@ export function CapturePage() {
           <PhotoStep photos={backs} onChange={setBacks} />
           {backs.length > 0 && !countsMatch && (
             <p className="mt-3 rounded-xl bg-amber-950/60 px-3 py-2 text-sm text-amber-200">
-              {backSpots.length} backs for {frontSpots.length} fronts. Adjust the counts above so they match.
+              {backSpots.length} backs for {frontSpots.length} fronts. Add or delete outlines until they match.
             </p>
           )}
           <ActionBar>
@@ -299,12 +301,12 @@ export function CapturePage() {
 }
 
 function SpotPreview({ spot }: { spot: CardSpot }) {
-  return <CropPreview url={spot.photo.url} box={spot.box} width={spot.photo.width} height={spot.photo.height} />
+  return <CropPreview url={spot.photo.url} box={quadBox(spot.outline.quad)} width={spot.photo.width} height={spot.photo.height} />
 }
 
 /**
- * Cuts every card out of the full-size photos, once as it is for the AI and once touched up to keep, decoding each photo only once and
- * working on a few cards at a time.
+ * Cuts every card out of the full-size photos, once as it is for the AI and once touched up to keep, decoding
+ * each photo only once and working on a few cards at a time.
  */
 async function cropAll(
   fronts: CardSpot[],
@@ -322,8 +324,8 @@ async function cropAll(
     for (let i = 0; i < spots.length; i += TOUCH_UP_PARALLEL) {
       await Promise.all(
         spots.slice(i, i + TOUCH_UP_PARALLEL).map(async (spot) => {
-          const raw = await cropRaw(img, spot.box)
-          crops.set(spot, { ...(await cropCard(img, spot.box)), raw })
+          const raw = await cropRaw(img, spot.outline)
+          crops.set(spot, { ...(await cropCard(img, spot.outline)), raw })
           onProgress(++done, all.length)
         }),
       )

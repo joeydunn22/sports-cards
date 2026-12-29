@@ -1,3 +1,4 @@
+import { isGlarePhoto } from '../../lib/photos'
 import type { Card } from '../../types/card'
 import { setKey } from '../sets/setIndex'
 import { searchCards, type SearchResult } from './cardSearch'
@@ -12,6 +13,7 @@ export const FLAG_FILTERS = {
   is_relic: 'Relic',
   is_graded: 'Graded',
   numbered: 'Numbered',
+  glare: 'Needs better photo',
 } as const
 export type FlagFilter = keyof typeof FLAG_FILTERS
 
@@ -31,7 +33,9 @@ export function isSold(card: Card): boolean {
 }
 
 function hasFlag(card: Card, flag: FlagFilter): boolean {
-  return flag === 'numbered' ? card.print_run != null : card[flag]
+  if (flag === 'numbered') return card.print_run != null
+  if (flag === 'glare') return [card.front_image_path, card.back_image_path].some((path) => path && isGlarePhoto(path))
+  return card[flag]
 }
 
 /** The cards that pass the filters; with a search, the closest matches first. */

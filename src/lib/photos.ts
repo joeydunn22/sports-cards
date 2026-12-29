@@ -1,5 +1,7 @@
-import { touchUpInBackground } from './backgroundTouchUp'
-import { detectCards, padBox, type Box, type Pixels } from './cardDetect'
+import { findInBackground, touchUpInBackground } from './backgroundTouchUp'
+import { padBox, type Box, type Pixels } from './cardDetect'
+import { FIND_MAX, quadBox, type Outline } from './cardFinder'
+import type { Quad } from './photoEdit'
 
 /**
  * Photo handling in the browser: decoding camera photos, finding cards in them, and cutting each card
@@ -7,7 +9,8 @@ import { detectCards, padBox, type Box, type Pixels } from './cardDetect'
  * private `card-photos` bucket, with a `-thumb` copy next to each photo. A `-flat` before the extension
  * marks a photo already straightened to the card, so the automatic touch-up doesn't straighten it again;
  * `-auto` after it marks a photo that had the whole automatic touch-up when it was taken, so a card saved
- * with such photos skips the touch-up page.
+ * with such photos skips the touch-up page. `-glare` after those marks a photo with part of the card lost under
+ * glare, for the "Needs better photo" filter.
  */
 
 export const PHOTO_BUCKET = 'card-photos'
@@ -22,17 +25,17 @@ const RAW_MAX_EDGE = 2240
 /** Margin around the AI's copy: a card found slightly off still has its edges, with little of its neighbors. */
 const RAW_MARGIN = 0.05
 const THUMB_MAX_EDGE = 320
-/** Long edge of the copy used for detection; more pixels don't help find rectangles. */
-const DETECT_MAX_EDGE = 800
-/** Extra margin around each detected card so edges aren't clipped. */
-const CROP_MARGIN = 0.04
-/** Wider cut for straightening, so the corners are surely inside; straightening trims it off again. */
-const STRAIGHTEN_MARGIN = 0.08
+/** The cut a card is straightened from: a little round its corners, with pixels to spare for a tilted card. */
+const STRAIGHTEN_MARGIN = 0.02
+const STRAIGHTEN_MAX_EDGE = 2000
 
 export type Side = 'front' | 'back'
 
-export function photoPath(userId: string, photoId: string, side: Side, ext: 'webp' | 'jpg', flat = false, auto = false): string {
-  return `${userId}/${photoId}-${side}${flat ? '-flat' : ''}${auto ? '-auto' : ''}.${ext}`
+export type PhotoMarks = { flat?: boolean; auto?: boolean; glare?: boolean }
+
+export function photoPath(userId: string, photoId: string, side: Side, ext: 'webp' | 'jpg', marks: PhotoMarks = {}): string {
+  const { flat, auto, glare } = marks
+  return `${userId}/${photoId}-${side}${flat ? '-flat' : ''}${auto ? '-auto' : ''}${glare ? '-glare' : ''}.${ext}`
 }
 
 /** The unedited copy the AI reads, kept while the card is in the inbox. */
@@ -42,12 +45,17 @@ export function rawPhotoPath(userId: string, photoId: string, side: Side, ext: '
 
 /** Was this photo saved already straightened to the card? */
 export function isFlatPhoto(path: string): boolean {
-  return /-flat(-auto)?\.\w+$/.test(path)
+  return /-flat(-auto)?(-glare)?\.\w+$/.test(path)
 }
 
-/** Did this photo have the automatic touch-up (trim, glare, lighting) when it was taken? */
+/** Did this photo have the automatic touch-up (trim, lighting) when it was taken? */
 export function isAutoPhoto(path: string): boolean {
-  return /-auto\.\w+$/.test(path)
+  return /-auto(-glare)?\.\w+$/.test(path)
+}
+
+/** Is part of the card lost under glare in this photo? */
+export function isGlarePhoto(path: string): boolean {
+  return /-glare\.\w+$/.test(path)
 }
 
 /** A card's photos have all been touched up already: it can skip the touch-up page. */
@@ -84,13 +92,9 @@ function canvas(width: number, height: number) {
   return { canvas: c, ctx }
 }
 
-/** Finds the cards in a photo; boxes are normalized (0..1) and already in reading order. */
-export function findCards(img: HTMLImageElement): Box[] {
-  const scale = Math.min(1, DETECT_MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight))
-  const { ctx, canvas: c } = canvas(img.naturalWidth * scale, img.naturalHeight * scale)
-  ctx.drawImage(img, 0, 0, c.width, c.height)
-  const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height)
-  return detectCards({ data, width, height })
+/** Finds the cards in a photo, in reading order. */
+export function findCards(img: HTMLImageElement): Promise<Outline[]> {
+  return findInBackground(imagePixels(img, FIND_MAX))
 }
 
 export type EncodedImage = { blob: Blob; ext: 'webp' | 'jpg' }
@@ -106,34 +110,26 @@ async function encode(c: HTMLCanvasElement, quality: number): Promise<EncodedIma
   return { blob: jpeg, ext: 'jpg' }
 }
 
-/**
- * `flat`: straightened to the card (stored with the `-flat` marker). `auto`: had the whole automatic touch-up
- * when it was taken (`-auto`).
- */
-export type CardCrop = { photo: EncodedImage; thumb: EncodedImage; flat: boolean; auto?: boolean }
+/** A photo ready to store, with the marks its file name gets. */
+export type CardCrop = PhotoMarks & { photo: EncodedImage; thumb: EncodedImage }
 
 /**
- * Cuts one card out of the full-resolution photo and gives it the whole automatic touch-up: straightened to the
- * card when its corners are found for sure (otherwise the plain box), glare filled and lighting fixed. Makes the
- * stored photo plus a thumbnail.
+ * Cuts one card out of the full-resolution photo along its outline, flattened upright so no background is left,
+ * and fixes the lighting. Makes the stored photo plus a thumbnail.
  */
-export async function cropCard(img: HTMLImageElement, box: Box): Promise<CardCrop> {
-  const wide = await touchUpInBackground(canvasPixels(cut(img, padBox(box, STRAIGHTEN_MARGIN))), {
-    straighten: true,
+export async function cropCard(img: HTMLImageElement, { quad }: Pick<Outline, 'quad'>): Promise<CardCrop> {
+  const box = padBox(quadBox(quad), STRAIGHTEN_MARGIN)
+  const outline = quad.map((p) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })) as Quad
+  const { pixels, glare } = await touchUpInBackground(canvasPixels(cut(img, box, STRAIGHTEN_MAX_EDGE)), {
+    outline,
     maxEdge: PHOTO_MAX_EDGE,
   })
-  if (wide.changes.includes('straightened')) return { ...(await finishPhoto(drawPixels(wide.pixels), true)), auto: true }
-  // No card edges found for sure: the plain box, with the glare and lighting fixed on that.
-  const plain = await touchUpInBackground(canvasPixels(cut(img, padBox(box, CROP_MARGIN))), {
-    straighten: false,
-    maxEdge: PHOTO_MAX_EDGE,
-  })
-  return { ...(await finishPhoto(drawPixels(plain.pixels), false)), auto: true }
+  return finishPhoto(drawPixels(pixels), { flat: true, auto: true, glare })
 }
 
-/** One card straight from the photo for the AI: no straightening, glare filling or color changes. */
-export function cropRaw(img: HTMLImageElement, box: Box): Promise<EncodedImage> {
-  return encode(cut(img, padBox(box, RAW_MARGIN), RAW_MAX_EDGE), 0.9)
+/** One card straight from the photo for the AI, with all of its holder (a slab's label): no straightening or color changes. */
+export function cropRaw(img: HTMLImageElement, { quad, holder }: Outline): Promise<EncodedImage> {
+  return encode(cut(img, padBox(quadBox([...quad, ...holder]), RAW_MARGIN), RAW_MAX_EDGE), 0.9)
 }
 
 /** The part of the photo inside a box, at most `maxEdge` on the long side. */
@@ -149,13 +145,13 @@ function cut(img: HTMLImageElement, b: Box, maxEdge = PHOTO_MAX_EDGE): HTMLCanva
 }
 
 /** Encodes a card photo (already at most PHOTO_MAX_EDGE) plus its thumbnail. */
-export async function finishPhoto(full: HTMLCanvasElement, flat: boolean): Promise<CardCrop> {
+export async function finishPhoto(full: HTMLCanvasElement, marks: PhotoMarks): Promise<CardCrop> {
   const photo = await encode(full, 0.88)
   const thumbScale = Math.min(1, THUMB_MAX_EDGE / Math.max(full.width, full.height))
   const small = canvas(full.width * thumbScale, full.height * thumbScale)
   small.ctx.drawImage(full, 0, 0, small.canvas.width, small.canvas.height)
   const thumb = await encode(small.canvas, 0.8)
-  return { photo, thumb, flat }
+  return { photo, thumb, ...marks }
 }
 
 function canvasPixels(c: HTMLCanvasElement): Pixels {

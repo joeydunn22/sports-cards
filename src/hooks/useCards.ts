@@ -105,7 +105,7 @@ export type PhotoReplacement = { card: Card; side: Side; crop: CardCrop }
  */
 async function replaceCardPhoto({ card, side, crop }: PhotoReplacement): Promise<Card> {
   const userId = await currentUserId()
-  const path = photoPath(userId, crypto.randomUUID(), side, crop.photo.ext, crop.flat)
+  const path = photoPath(userId, crypto.randomUUID(), side, crop.photo.ext, crop)
   await uploadPhoto(path, crop.photo)
   await uploadPhoto(thumbPath(path), crop.thumb)
   const photos_checked_at = new Date().toISOString()

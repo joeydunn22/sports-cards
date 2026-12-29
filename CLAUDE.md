@@ -57,11 +57,12 @@ src/
       useCardTable.ts  TanStack Table columns and sort options
       CardForm (set first, then card, version), QuickEntry (voice box), SetSection, ParallelPicker,
       NewCardPage, CardDetailPage (view first, /cards/:id), EditCardPage (/cards/:id/edit), CollectionPage,
-      PhotoEditorPage (AutoFixPanel, CornerEditor, TouchUpCanvas, LightPanel, PhotoFrame),
+      PhotoEditorPage (AutoFixPanel, CornerEditor, TouchUpCanvas, LightPanel, PhotoFrame), CornerHandles,
+      NewPhotoPage (/cards/:id/photo/:side/new: retake a photo or add a missing side),
       CardTable (CardTable + CardList), GroupList, QuickFilters, FilterPanel, CardBadges, TeamWash (.tsx)
     import-export/ cardCsv.ts (CSV <-> cards, validation), ImportExportPage.tsx (sections shown on More)
     scan/          captureState.ts (photos -> card spots, pairing), extraction.ts (AI reading + lookup -> form, cost, inbox sections),
-                   scanDefaults.ts (reviewValues()), aiModel.ts, rapidReview.ts (quickSaveBlocker()), accuracy.ts (AI reading vs what I saved), CapturePage, PhotoStep,
+                   scanDefaults.ts (reviewValues()), aiModel.ts, rapidReview.ts (quickSaveBlocker()), accuracy.ts (AI reading vs what I saved), CapturePage, PhotoStep, OutlineEditor,
                    CropPreview, ScanPage (inbox), ReviewScanPage, RapidReviewPage (the ready-card deck, /scan/review)
     sets/          SetsPage (the card database by set: get sets ready, import parallels), SetDetailPage (fix entries,
                    pick a set's Cardpedia page), setIndex.ts (grouping, set keys, set lines, parallels CSV),
@@ -75,12 +76,15 @@ src/
     csv.ts         RFC 4180 parse/serialize and download helper
     format.ts      formatSerial()
     feedback.ts    haptic(), flashSaved() (shows SavedFlash), recordSave() / savedThisSession() (cards added this session)
-    cardDetect.ts  finds cards in a photo (pure, tested); photos.ts decodes, crops and compresses in the browser
-    photoEdit.ts   photo touch-up (pure, tested): four corners -> upright card (homography), glare fill (inpaint);
-                   automatic: autoStraighten() (trim + straighten to cardEdges), findGlare() (blown-out spots on plain areas)
+    cardFinder.ts  findCardOutlines(): every card in a photo, any number and layout (pure, tested); findCardAt() for a tap;
+                   background.ts learns what the background (carpet, cloth) looks like; cardDetect.ts holds shared pixel helpers
+    photos.ts      decodes, crops and compresses in the browser; the photo name markers (-flat, -auto, -glare)
+    photoEdit.ts   photo touch-up tools (pure, tested): four corners -> upright card (homography), glare fill (inpaint, by hand only)
+    autoTouchUp.ts the automatic pass: cut to the card, then lighting; reports glare, never paints
+    glare.ts       hasGlare(): is part of the card blown out to pure white (pure, tested)
     cardEdges.ts   findCardEdges(): a card or its toploader by four straight colour edges (pure, tested); works on carpet
     photoLight.ts  lighting (pure, tested): autoLight() (falloff, colour cast, levels), adjustLight() sliders + sharpen
-    backgroundTouchUp.ts  touchUpInBackground(): autoTouchUp() in a web worker (touchUpWorker.ts), in place if none
+    backgroundTouchUp.ts  finding and touch-up in web workers (touchUpWorker.ts running photoJobs.ts), in place if none
   hooks/           useAuth, usePasskeys (Face ID), useCards, useScans (inbox, upload, AI submit/poll), usePhotos (signed URLs, upload),
                    useSessionState, useSavedFilters, useSetParallels / useChecklist (one set at a time), useKnownSets (Sets page counts),
                    useCardpedia (imports)
@@ -135,7 +139,7 @@ Card attributes live as columns on `cards`. Do **not** create separate set or pl
 | estimated_value | numeric(10,2) | | optional; filled in manually now, by the pricing integration later |
 | sold_price | numeric(10,2) | | optional |
 | sold_date | date | | optional |
-| front_image_path / back_image_path | text | | photos in the `card-photos` bucket; `-flat` in the name = already straightened |
+| front_image_path / back_image_path | text | | photos in the `card-photos` bucket; `-flat` in the name = already straightened, `-glare` = part of the card lost under glare |
 | photos_checked_at | timestamptz | | set when the photos went through the touch-up review (or the photo editor); null = not yet |
 | created_at / updated_at | timestamptz | ✓ | `updated_at` maintained by a trigger |
 
@@ -208,7 +212,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - Claude can't sign in, so the function is verified only to reject requests without a login. The first real run may surface API errors; the inbox shows the error text.
   - Next with me: the Phase 1 phone test, then the roughly 20-card AI test (photos with 9, 6 and 4 cards and one card at a time; Sonnet vs others), then tune detection and the prompt.
   - **Triage and checklist lookup (built 2026-10-04, untested with real cards):** after the first reading, `triage.ts` in the function sorts each card into ready, lookup, retake or unidentified. Only "lookup" cards (a specific doubt, with enough read to search by) get one web-search pass (max 3 searches, about 1¢ each); the result goes in `extraction.lookup`. A lookup never repeats. Retakes, unidentified cards and lookups that leave the identity open go to the inbox's "Needs you" section; the inbox warns when many cards land there, since that points to the photos. My instruction: the unsure bucket must not become a dumping ground.
-  - Not built yet: adding or replacing photos on an existing card (retakes). My instruction: retakes must stay separate from photo touch-up.
+  - Adding or replacing photos on an existing card: built 2026-12-29 (see "Card finder"). My instruction: retakes must stay separate from photo touch-up.
 - **Photo touch-up (built 2026-10-26, untested on my phone):** the Edit button on a saved card's photo opens `PhotoEditorPage`, all in the browser, with no AI and no cost.
   - **Straighten:** corners are suggested automatically; I drag them onto the card (a magnifier helps), and the card is flattened upright.
   - **Touch up:** paint over glare and tap Fill. It fills from the surrounding colours, growing slightly past the painted area. It can't recover text or faces under the glare.
@@ -265,6 +269,16 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 
 - **What's in the stack (built 2026-12-28, my request).** Scanning opens with one-tap sport buttons (MLB, NBA, NFL, NHL, Soccer, any other sport I own, Mixed) and an optional year and set; shown again on the Check step. The sport is remembered on the device, year and set are not. Stored as `card_scans.stack`; `stack.ts` in the function gives it to Claude as a strong starting point (the printed card still wins) for both looks, and narrows CardSight to that sport. The review form starts from it when the AI read nothing.
 - **Forgiving search (built 2026-12-28, my request):** `cardSearch.ts`. Accents and punctuation are ignored. A typed word that no card contains is matched as a typo (one slip in 4–7 letters, two in 8+; never in a word with a digit), and the list says "No exact match. Showing the closest." A word that some card does contain gets no near misses. While searching, the sort is "Best match" (whole word, then start of a word, then inside one); another sort can be picked for that search, and the usual sort returns when it's cleared.
+
+- **Card finder and card-only photos (built 2026-12-29, my request; tested on 4 of my photos, not yet on my phone).** Where this differs from the older notes above, this wins.
+  - **No more grids.** Any number of cards, in any layout, is outlined where it lies (`cardFinder.ts`): it learns what the background looks like, takes whatever stands out as one card with its holder, then looks for the card's own edges inside. On the capture screen I tap a missed card to add it, tap an outline to drag its corners or delete it. On my 4 test photos (26 card images, carpet, toploaders, slabs, magnetic cases) every card was found with no false ones.
+  - **Saved photos show the card only:** cut along the outline and flattened; slabs are kept whole with their label; the toploader's edge is used only when the card's isn't certain. The AI's `-raw` copy covers the whole holder.
+  - **Glare, my decisions:** photos stay true to the card, so no AI repainting and no automatic glare fill (the Glare tab stays, by hand). No second shot. Toploaders stay. Glare that is pure white is unrecoverable: the photo gets `-glare` in its name and shows only under the "Needs better photo" filter in the filter panel, never on the main screen.
+  - Haze removal was tried on my photos and made no visible difference, so it isn't in. Outside glare removers looked at 2026-12-29: the good ones (e.g. Dereflection-Any-Image) need a graphics-card server and invent what's under the glare.
+  - **Retake / Add photo:** Retake in the photo editor and "Add back photo" on the card screen (`NewPhotoPage`); the card's details are untouched.
+  - **Saved photos come round once more** on More → Touch up photos (`CARD_FINDER_SINCE` in `useTouchUpBatch.ts`), with before/after review. Photos already cut to the card or toploader only get the toploader trimmed off and the lighting fixed.
+  - Known limits: a back flipped sideways is saved sideways (Rotate in the editor's Crop tab); cards that touch may need their outlines fixed by hand.
+  - Never commit my card photos: the repo is public.
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

@@ -1,13 +1,14 @@
-import { autoTouchUp } from './photoEdit'
-import type { TouchUpReply, TouchUpRequest } from './backgroundTouchUp'
+import type { WorkerReply, WorkerRequest } from './backgroundTouchUp'
+import { runJob } from './photoJobs'
 
-/** Runs the automatic touch-up off the main thread (see backgroundTouchUp.ts), so the screen keeps responding. */
-self.onmessage = ({ data: { id, pixels, options } }: MessageEvent<TouchUpRequest>) => {
-  let reply: TouchUpReply
+/** Runs photo jobs off the main thread (see backgroundTouchUp.ts), so the screen keeps responding. */
+self.onmessage = ({ data: { id, job } }: MessageEvent<WorkerRequest>) => {
+  let reply: WorkerReply
   try {
-    reply = { id, ...autoTouchUp(pixels, options) }
+    reply = { id, result: runJob(job) }
   } catch (e) {
     reply = { id, error: e instanceof Error ? e.message : String(e) }
   }
-  self.postMessage(reply, { transfer: 'pixels' in reply ? [reply.pixels.data.buffer] : [] })
+  const pixels = 'result' in reply && 'pixels' in reply.result ? [reply.result.pixels.data.buffer] : []
+  self.postMessage(reply, { transfer: pixels })
 }

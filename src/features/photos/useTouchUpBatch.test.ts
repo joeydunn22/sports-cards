@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeCard } from '../../test/makeCard'
-import { useTouchUpBatch } from './useTouchUpBatch'
+import { touchUpQueue, useTouchUpBatch } from './useTouchUpBatch'
 
 const touchUp = vi.hoisted(() => vi.fn())
 
@@ -11,7 +11,9 @@ vi.mock('../../lib/photos', () => ({
   drawPixels: () => ({}),
   finishPhoto: async () => ({ photo: { blob: new Blob(['y']), ext: 'webp' }, thumb: { blob: new Blob(['z']), ext: 'webp' }, flat: true }),
   imagePixels: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+  isAutoPhoto: (path: string) => path.includes('-auto'),
   isFlatPhoto: (path: string) => path.includes('-flat'),
+  isGlarePhoto: (path: string) => path.includes('-glare'),
   loadImage: async () => ({}),
   PHOTO_MAX_EDGE: 1600,
 }))
@@ -56,6 +58,27 @@ describe('useTouchUpBatch', () => {
     const card = makeCard({ id: 'f', front_image_path: 'u/f-front-flat.webp', back_image_path: null })
     const { result } = renderHook(() => useTouchUpBatch())
     await act(() => result.current.load([card], []))
-    expect(touchUp).toHaveBeenCalledWith(expect.anything(), { straighten: false, maxEdge: 1600 })
+    expect(touchUp).toHaveBeenCalledWith(expect.anything(), { flat: true, maxEdge: 1600 })
+  })
+
+  it('marks a photo with glare over the card even when nothing else changes', async () => {
+    touchUp.mockImplementation(async (pixels) => ({ pixels, changes: [], glare: true }))
+    const marked = makeCard({ id: 'm', front_image_path: 'u/m-front-flat-glare.webp', back_image_path: null })
+    const { result } = renderHook(() => useTouchUpBatch())
+    await act(() => result.current.load([withPhoto('a'), marked], []))
+    expect(result.current.batch?.changed).toEqual([])
+    expect(result.current.batch?.flagged).toMatchObject([{ card: { id: 'a' }, side: 'front', crop: { glare: true, photo: { ext: 'webp' } } }])
+  })
+})
+
+describe('touchUpQueue', () => {
+  it('takes unchecked photos and ones checked before the card finder, once', () => {
+    const cards = [
+      withPhoto('new'),
+      { ...withPhoto('old'), photos_checked_at: '2026-11-02T10:00:00+00:00' },
+      { ...withPhoto('done'), photos_checked_at: '2027-01-02T10:00:00+00:00' },
+      makeCard({ id: 'none', front_image_path: null, back_image_path: null }),
+    ]
+    expect(touchUpQueue(cards).map((c) => c.id)).toEqual(['new', 'old'])
   })
 })

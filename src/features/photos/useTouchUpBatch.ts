@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+import type { PhotoReplacement } from '../../hooks/useCards'
 import { downloadPhoto } from '../../hooks/usePhotos'
 import { touchUpInBackground } from '../../lib/backgroundTouchUp'
-import type { TouchUpChange } from '../../lib/photoEdit'
+import type { TouchUpChange } from '../../lib/autoTouchUp'
 import {
   drawPixels,
   finishPhoto,
   imagePixels,
+  isAutoPhoto,
   isFlatPhoto,
+  isGlarePhoto,
   loadImage,
   PHOTO_MAX_EDGE,
   type CardCrop,
@@ -17,11 +20,24 @@ import type { Card } from '../../types/card'
 /** Cards worked on at a time: enough to review in one go, few enough for a phone's memory. */
 export const BATCH_SIZE = 8
 
-/** One photo the automatic touch-up changed: object URLs of both versions, and the new one ready to upload. */
-export type SideResult = { side: Side; before: string; after: string; crop: CardCrop; changes: TouchUpChange[] }
+/**
+ * One photo the automatic touch-up changed: object URLs of both versions, and the new one ready to upload.
+ * `original`: the photo as it was, when it only needs the glare mark in its name if it's the one kept.
+ */
+export type SideResult = {
+  side: Side
+  before: string
+  after: string
+  crop: CardCrop
+  original: CardCrop | null
+  changes: TouchUpChange[]
+}
 export type CardResult = { card: Card; sides: SideResult[] }
-/** `failed`: photos that couldn't be downloaded or decoded; those cards stay unchecked. */
-export type Batch = { cards: Card[]; changed: CardResult[]; failed: Card[] }
+/**
+ * `flagged`: photos with nothing to change but glare over the card, stored again with the mark for it (no review).
+ * `failed`: photos that couldn't be downloaded or decoded; those cards stay unchecked.
+ */
+export type Batch = { cards: Card[]; changed: CardResult[]; flagged: PhotoReplacement[]; failed: Card[] }
 
 /** A batch being worked on, or done (`finished`). Once `dropped` it stops, and its object URLs are released. */
 type Job = {
@@ -35,9 +51,17 @@ type Job = {
   onProgress: ((done: number) => void) | null
 }
 
-/** Cards with photos that haven't been through the touch-up yet, in the collection's order (newest first). */
+/**
+ * When the card finder that crops to the card itself came in: photos checked before then come up once more.
+ * Not later than the release, or photos checked since would keep coming back.
+ */
+const CARD_FINDER_SINCE = Date.parse('2026-12-29T04:00:00Z')
+
+/** Cards with photos that haven't been through the (current) touch-up yet, in the collection's order (newest first). */
 export function touchUpQueue(cards: Card[]): Card[] {
-  return cards.filter((c) => (c.front_image_path || c.back_image_path) && !c.photos_checked_at)
+  return cards.filter(
+    (c) => (c.front_image_path || c.back_image_path) && !(c.photos_checked_at && Date.parse(c.photos_checked_at) >= CARD_FINDER_SINCE),
+  )
 }
 
 const keyOf = (cards: Card[]) => cards.map((c) => c.id).join(',')
@@ -73,36 +97,45 @@ export function useTouchUpBatch() {
     }
   }, [])
 
-  async function touchUpPhoto(path: string, job: Job): Promise<Omit<SideResult, 'side'> | null> {
+  /** What the touch-up changed in one photo, or just the photo with its glare mark, or null for neither. */
+  async function touchUpPhoto(path: string, job: Job): Promise<Omit<SideResult, 'side'> | CardCrop | null> {
     const blob = await downloadPhoto(path)
-    const wasFlat = isFlatPhoto(path)
-    const { pixels, changes } = await touchUpInBackground(imagePixels(await loadImage(blob)), {
-      straighten: !wasFlat,
-      maxEdge: PHOTO_MAX_EDGE,
-    })
-    if (changes.length === 0) return null
-    const crop = await finishPhoto(drawPixels(pixels), wasFlat || changes.includes('straightened'))
+    const flat = isFlatPhoto(path)
+    const image = await loadImage(blob)
+    const { pixels, changes, glare } = await touchUpInBackground(imagePixels(image), { flat, maxEdge: PHOTO_MAX_EDGE })
+    let original: CardCrop | null = null
+    if (glare && !isGlarePhoto(path)) {
+      const marks = { flat, auto: isAutoPhoto(path), glare }
+      const { thumb } = await finishPhoto(drawPixels(imagePixels(image)), marks)
+      original = { ...marks, thumb, photo: { blob, ext: path.endsWith('.webp') ? 'webp' : 'jpg' } }
+    }
+    if (changes.length === 0) return original
+    const crop = await finishPhoto(drawPixels(pixels), { flat: flat || changes.includes('straightened'), glare })
     const before = URL.createObjectURL(blob)
     const after = URL.createObjectURL(crop.photo.blob)
     job.urls.push(before, after)
     if (job.dropped) drop(job) // let go while this photo was in the works
-    return { before, after, crop, changes }
+    return { before, after, crop, original, changes }
   }
 
   function prepare(cards: Card[]): Job {
     const job: Job = { key: keyOf(cards), done: 0, total: cards.length, finished: null, result: null!, urls: [], dropped: false, onProgress: null }
     job.result = (async () => {
       const changed: CardResult[] = []
+      const flagged: PhotoReplacement[] = []
       const failed: Card[] = []
       for (const card of cards) {
         if (job.dropped) break
         try {
           const sides: SideResult[] = []
+          const flags: PhotoReplacement[] = []
           for (const side of ['front', 'back'] as const) {
             const path = side === 'front' ? card.front_image_path : card.back_image_path
             const result = path ? await touchUpPhoto(path, job) : null
-            if (result) sides.push({ side, ...result })
+            if (result && 'changes' in result) sides.push({ side, ...result })
+            else if (result) flags.push({ card, side, crop: result })
           }
+          flagged.push(...flags)
           if (sides.length) changed.push({ card, sides })
         } catch {
           failed.push(card)
@@ -110,7 +143,7 @@ export function useTouchUpBatch() {
         job.done++
         job.onProgress?.(job.done)
       }
-      job.finished = { cards, changed, failed }
+      job.finished = { cards, changed, flagged, failed }
       return job.finished
     })()
     return job

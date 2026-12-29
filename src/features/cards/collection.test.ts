@@ -35,6 +35,11 @@ describe('filterCards', () => {
     expect(filterCards(all, { ...emptyFilters, fields: { sport: 'football' } })).toEqual([mahomes])
   })
 
+  it('finds cards whose photo has glare over the card', () => {
+    const glared = makeCard({ id: 'g', back_image_path: 'u/g-back-flat-auto-glare.webp' })
+    expect(filterCards([...all, glared], { ...emptyFilters, flags: ['glare'] })).toEqual([glared])
+  })
+
   it('combines flags', () => {
     expect(filterCards(all, { ...emptyFilters, flags: ['is_auto', 'numbered'] })).toEqual([soto])
     expect(filterCards(all, { ...emptyFilters, flags: ['is_rookie', 'numbered'] })).toEqual([])

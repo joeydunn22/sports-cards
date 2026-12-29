@@ -7,6 +7,7 @@ import { CardDetailPage } from './features/cards/CardDetailPage'
 import { CollectionPage } from './features/cards/CollectionPage'
 import { EditCardPage } from './features/cards/EditCardPage'
 import { NewCardPage } from './features/cards/NewCardPage'
+import { NewPhotoPage } from './features/cards/NewPhotoPage'
 import { PhotoEditorPage } from './features/cards/PhotoEditorPage'
 import { MorePage } from './features/more/MorePage'
 import { TouchUpPage } from './features/photos/TouchUpPage'
@@ -34,6 +35,7 @@ export default function App() {
                 <Route path="/cards/:id" element={<CardDetailPage />} />
                 <Route path="/cards/:id/edit" element={<EditCardPage />} />
                 <Route path="/cards/:id/photo/:side" element={<PhotoEditorPage />} />
+                <Route path="/cards/:id/photo/:side/new" element={<NewPhotoPage />} />
                 <Route path="/scan" element={<ScanPage />} />
                 <Route path="/scan/new" element={<CapturePage />} />
                 <Route path="/scan/review" element={<RapidReviewPage />} />
