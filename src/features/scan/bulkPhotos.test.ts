@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Outline } from '../../lib/cardFinder'
-import { guessShotOrder, pairShots, rememberUploaded, shotKey, sortShots, uploadedShots } from './bulkPhotos'
+import { guessShotOrder, orderAcross, pairShots, rememberUploaded, shotKey, sortShots, uploadedShots } from './bulkPhotos'
 
 const outline = (i: number): Outline => {
   const [x, y] = [0.1 + (i % 3) * 0.3, 0.1 + Math.floor(i / 3) * 0.3]
@@ -85,6 +85,13 @@ describe('guessShotOrder', () => {
     expect(guessShotOrder(photos('a9', 'b4', 'c9', 'd4'))).toBe('halves')
     expect(guessShotOrder(photos('a9', 'b9', 'c9', 'd9'))).toBe('alternate')
     expect(guessShotOrder(photos('a9f', 'b9f', 'c9b', 'd9b'))).toBe('halves')
+  })
+})
+
+describe('orderAcross', () => {
+  it('numbers the backs on from photo to photo', () => {
+    expect(orderAcross(photos('a4', 'b2'), photos('c4', 'd2'))).toEqual([0, 1, 2, 3, 4, 5])
+    expect(orderAcross(photos('a4', 'b2'), photos('c6'))).toEqual([0, 1, 2, 3, 4, 5])
   })
 })
 

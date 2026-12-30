@@ -52,14 +52,33 @@ const PHONE_TURN_BONUS = 0.2
 
 type Fit = ReturnType<typeof overlay> & { turn: Turn; cost: number }
 
+/** Whole layouts lie on each other this well; past it, some cards must be missing from one or both photos. */
+const WHOLE_MISFIT = 0.2
+
 function bestFits(front: MatchPhoto, back: MatchPhoto): Fit[] {
+  if (front.outlines.length === back.outlines.length) {
+    const whole = fitsOf(front, back, true)
+    if (whole[0].misfit <= WHOLE_MISFIT && whole[0].crossed < 0.2) return whole
+    // As many cards in both, but not the same ones: each photo misses another card.
+    const partly = fitsOf(front, back, false)
+    const placed = partly[0].order.filter((b) => b >= 0).length
+    return enough(placed, front.outlines.length) && partly[0].misfit <= FILL_MISFIT ? partly : whole
+  }
+  return fitsOf(front, back, false)
+}
+
+/** Enough cards lie on each other to be the same layout: most of them, and never just a pair or two. */
+const enough = (placed: number, of: number) => placed >= 3 && placed >= of * 0.6
+
+function fitsOf(front: MatchPhoto, back: MatchPhoto, whole: boolean): Fit[] {
   const phone = ((front.shownTurned ?? 0) - (back.shownTurned ?? 0) + 4) % 4
   return TURNS.map((turn) => {
-    const fit = overlay(front, back, turn)
+    const fit = overlay(front, back, turn, whole)
     const table = front.look && back.look ? tableFit(front, back, turn, fit.place) : 0
     const cost =
       Math.min(1, fit.misfit) +
       fit.crossed +
+      fit.order.filter((b) => b < 0).length / fit.order.length +
       (turn === 2 ? HALF_TURN_COST : 0) -
       (phone !== 0 && turn === phone ? PHONE_TURN_BONUS : 0) -
       Math.max(0, table)
@@ -77,38 +96,51 @@ export function matchBacks(front: MatchPhoto, back: MatchPhoto): BackMatch | nul
   if (known) return known
   const [best, ...others] = bestFits(front, back)
   const rival = others.find((o) => o.cost <= best.cost + CLOSE_CALL && o.order.some((b, i) => b !== best.order[i]))
-  const match = { order: best.order, turn: best.turn, other: rival?.order ?? null, misfit: best.misfit }
+  const match = { order: complete(best.order), turn: best.turn, other: rival ? complete(rival.order) : null, misfit: best.misfit }
   if (!matches.has(front.outlines)) matches.set(front.outlines, new WeakMap())
   matches.get(front.outlines)!.set(back.outlines, match)
   return match
+}
+
+/** Fronts with no back in its place get the ones left over, so every card has one. */
+function complete(order: number[]): number[] {
+  const left = order.map((_, i) => i).filter((b) => !order.includes(b))
+  return order.map((b) => (b < 0 ? left.shift()! : b))
 }
 
 /** The rest of the cards must lie this well on each other before a missed one is filled in, in card lengths. */
 const FILL_MISFIT = 0.2
 
 /**
- * One photo shows fewer cards than the other: where in it the missed ones should be, judging by the photo that
- * has them. Null when the two don't look like the same layout.
+ * Cards one photo shows and the finder missed in the other: where they should be, by the cards both have. Null
+ * when nothing is missing or the two don't look like the same layout.
  */
-export function missedCards(a: MatchPhoto, b: MatchPhoto): { side: 'a' | 'b'; quads: Quad[] } | null {
-  const [fewer, more, side] = a.outlines.length < b.outlines.length ? [a, b, 'a' as const] : [b, a, 'b' as const]
-  const found = fewer.outlines.length
-  const missing = more.outlines.length - found
-  if (missing === 0 || found < 2 || missing > found) return null
-  const [fit] = bestFits(fewer, more)
-  if (fit.misfit > FILL_MISFIT || fit.crossed > 0.2 || fit.order.includes(-1)) return null
-  const quads = more.outlines
-    .filter((_, i) => !fit.order.includes(i))
-    .map(({ quad }) =>
-      quad.map((p) => {
-        const turned = turnPoint({ x: p.x * more.width, y: p.y * more.height }, fit.turn, more.width, more.height)
-        const at = place(fit.place, turned)
-        return { x: at.x / fewer.width, y: at.y / fewer.height }
-      }),
-    )
+export function missedCards(front: MatchPhoto, back: MatchPhoto): { front: Quad[]; back: Quad[] } | null {
+  const [fewer, more] = [front.outlines.length, back.outlines.length].sort((a, b) => a - b)
+  if (fewer < 2) return null
+  const [fit] = bestFits(front, back)
+  const placed = fit.order.filter((b) => b >= 0).length
+  if (placed === fewer && fewer === more) return null
+  // Two of three cards are enough when nothing speaks against it; otherwise most of them have to agree.
+  if (fit.misfit > FILL_MISFIT || fit.crossed > 0.2 || !(enough(placed, more) || (placed === 2 && more === 3))) return null
+  const toFront = (p: Point): Point => {
+    const at = place(fit.place, turnPoint({ x: p.x * back.width, y: p.y * back.height }, fit.turn, back.width, back.height))
+    return { x: at.x / front.width, y: at.y / front.height }
+  }
+  const { a, b, x, y } = fit.place
+  const size = a * a + b * b
+  const toBack = (p: Point): Point => {
+    const u = { x: p.x * front.width - x, y: p.y * front.height - y }
+    const turned = { x: (a * u.x + b * u.y) / size, y: (a * u.y - b * u.x) / size }
+    const [w, h] = fit.turn % 2 ? [back.height, back.width] : [back.width, back.height]
+    const at = turnPoint(turned, ((4 - fit.turn) % 4) as Turn, w, h)
+    return { x: at.x / back.width, y: at.y / back.height }
+  }
+  const inFront = back.outlines.filter((_, i) => !fit.order.includes(i)).map(({ quad }) => quad.map(toFront))
+  const inBack = front.outlines.filter((_, i) => fit.order[i] < 0).map(({ quad }) => quad.map(toBack))
   // Off the edge: that photo cut the card off, and a new one is needed.
-  if (quads.some((q) => q.some((p) => p.x < -0.02 || p.y < -0.02 || p.x > 1.02 || p.y > 1.02))) return null
-  return { side, quads: quads.map((q) => upright(q, fewer)) }
+  if ([...inFront, ...inBack].some((q) => q.some((p) => p.x < -0.02 || p.y < -0.02 || p.x > 1.02 || p.y > 1.02))) return null
+  return { front: inFront.map((q) => upright(q, front)), back: inBack.map((q) => upright(q, back)) }
 }
 
 /** The corners from the top left on, clockwise, as every outline has them. */
@@ -155,19 +187,18 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.le
 const IN_PLACE = 0.5
 
 /** Lays the backs photo, turned, over the fronts photo. `order` has -1 for a front with no back in its place. */
-function overlay(front: MatchPhoto, back: MatchPhoto, turn: Turn) {
+function overlay(front: MatchPhoto, back: MatchPhoto, turn: Turn, whole: boolean) {
   const fronts = lying(front, 0)
   const backs = lying(back, turn)
   const size = median(fronts.map((f) => f.long))
   const scale = size / median(backs.map((b) => b.long))
-  const same = fronts.length === backs.length
   const shift = (to: Point, from: Point): Placement => ({ a: scale, b: 0, x: to.x - scale * from.x, y: to.y - scale * from.y })
   const orderAt = (at: Placement) => {
-    const order = assign(fronts, backs.map((b) => place(at, b)))
-    return same ? order : order.map((b, i) => (b >= 0 && distance(fronts[i], place(at, backs[b])) < IN_PLACE * size ? b : -1))
+    const order = assign(fronts, backs.map((b) => place(at, b)), whole ? Infinity : IN_PLACE * size)
+    return whole ? order : order.map((b, i) => (b >= 0 && distance(fronts[i], place(at, backs[b])) < IN_PLACE * size ? b : -1))
   }
   // With a card missing, the middles of the two photos' cards don't meet: try laying each card on each instead.
-  const starts = same ? [shift(middleOf(fronts), middleOf(backs))] : fronts.flatMap((f) => backs.map((b) => shift(f, b)))
+  const starts = whole ? [shift(middleOf(fronts), middleOf(backs))] : fronts.flatMap((f) => backs.map((b) => shift(f, b)))
   let at = starts[0]
   let order: number[] = []
   let fewest = Infinity
@@ -195,8 +226,11 @@ function overlay(front: MatchPhoto, back: MatchPhoto, turn: Turn) {
 const middleOf = (points: Point[]): Point => ({ x: mean(points.map((p) => p.x)), y: mean(points.map((p) => p.y)) })
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
-/** One back for every front, nearest first, then swapped while that brings them closer. */
-function assign(fronts: Point[], backs: Point[]): number[] {
+/**
+ * One back for every front, nearest first, then swapped while that brings them closer. Further apart than `far`
+ * is all the same: no card is moved off its place to bring two that don't belong together closer.
+ */
+function assign(fronts: Point[], backs: Point[], far: number): number[] {
   const pairs = fronts.flatMap((f, i) => backs.map((b, j) => ({ i, j, d: distance(f, b) }))).sort((a, b) => a.d - b.d)
   const order: number[] = Array(fronts.length).fill(-1)
   const used = new Set<number>()
@@ -205,7 +239,7 @@ function assign(fronts: Point[], backs: Point[]): number[] {
     order[i] = j
     used.add(j)
   }
-  const cost = (i: number, j: number) => (j < 0 ? 0 : distance(fronts[i], backs[j]) ** 2)
+  const cost = (i: number, j: number) => (j < 0 ? 0 : Math.min(far, distance(fronts[i], backs[j])) ** 2)
   for (let swapped = true, rounds = 0; swapped && rounds < 20; rounds++) {
     swapped = false
     for (let i = 0; i < order.length; i++) {

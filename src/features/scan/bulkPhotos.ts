@@ -1,4 +1,4 @@
-import type { CapturedPhoto } from './captureState'
+import { initialOrder, type CapturedPhoto } from './captureState'
 import { backsAreSecond, matchBacks, type MatchPhoto, type PhotoLook, type Turn } from './photoMatch'
 
 /** Many photos picked at once: putting them in the order they were shot and pairing fronts with backs. */
@@ -50,6 +50,19 @@ type Pairable = MatchPhoto & Pick<CapturedPhoto, 'id'>
 
 /** Leaving a photo without a partner, against pairing two that don't go together (see `mismatch`). */
 const UNPAIRED = 0.55
+
+/** The back for every front across photos shot in the same order, by where the cards lie in each pair of photos. */
+export function orderAcross(fronts: MatchPhoto[], backs: MatchPhoto[]): number[] {
+  const count = fronts.reduce((n, p) => n + p.outlines.length, 0)
+  const paired = fronts.length === backs.length && fronts.every((f, i) => f.outlines.length === backs[i].outlines.length)
+  if (!paired) return initialOrder(count)
+  const order: number[] = []
+  fronts.forEach((front, i) => {
+    const first = order.length
+    order.push(...(matchBacks(front, backs[i])?.order ?? []).map((b) => first + b))
+  })
+  return order
+}
 
 /** How badly two photos go together as the front and back of one layout; 0 is no sign against it. */
 function mismatch(a: Pairable, b: Pairable): number {

@@ -2,30 +2,37 @@ import { findAtInBackground } from '../../lib/backgroundTouchUp'
 import { orderOutlines, quadBox, type Outline } from '../../lib/cardFinder'
 import type { Point, Quad } from '../../lib/photoEdit'
 import { imagePixels, loadImage, releaseImage } from '../../lib/photos'
-import type { BulkPhoto, Sheet } from './bulkPhotos'
+import type { BulkPhoto } from './bulkPhotos'
 import { missedCards } from './photoMatch'
 
 /** Enough detail to find the card's edges round a known spot. */
 const FILL_MAX_EDGE = 1000
 
 /** Outlines cards the finder missed in one photo of a pair, from where they lie in the other. */
-export async function fillInMissed(photos: BulkPhoto[], sheets: Sheet<BulkPhoto>[]): Promise<BulkPhoto[]> {
+export async function fillInMissed(
+  photos: BulkPhoto[],
+  pairs: { front: BulkPhoto; back: BulkPhoto | null }[],
+): Promise<BulkPhoto[]> {
   const filled = new Map<string, BulkPhoto>()
-  for (const { front, back } of sheets) {
+  for (const { front, back } of pairs) {
     const missed = back && missedCards(front, back)
     if (!missed) continue
-    const photo = missed.side === 'a' ? front : back
-    const outlines = [...photo.outlines]
-    const img = await loadImage(await (await fetch(photo.url)).blob())
-    const pixels = imagePixels(img, FILL_MAX_EDGE)
-    releaseImage(img)
-    for (const quad of missed.quads) {
-      const found = await findAtInBackground(pixels, middle(quad), outlines.map((o) => o.quad))
-      outlines.push(fits(found, quad) ? found : { quad, holder: quad })
-    }
-    filled.set(photo.id, { ...photo, outlines: orderOutlines(outlines), filledIn: missed.quads.length })
+    if (missed.front.length) filled.set(front.id, await outline(front, missed.front))
+    if (missed.back.length) filled.set(back.id, await outline(back, missed.back))
   }
   return photos.map((p) => filled.get(p.id) ?? p)
+}
+
+async function outline(photo: BulkPhoto, quads: Quad[]): Promise<BulkPhoto> {
+  const outlines = [...photo.outlines]
+  const img = await loadImage(await (await fetch(photo.url)).blob())
+  const pixels = imagePixels(img, FILL_MAX_EDGE)
+  releaseImage(img)
+  for (const quad of quads) {
+    const found = await findAtInBackground(pixels, middle(quad), outlines.map((o) => o.quad))
+    outlines.push(fits(found, quad) ? found : { quad, holder: quad })
+  }
+  return { ...photo, outlines: orderOutlines(outlines), filledIn: quads.length }
 }
 
 const middle = (quad: Quad): Point => ({

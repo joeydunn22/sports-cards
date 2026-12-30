@@ -15,6 +15,8 @@ type OutlineEditorProps = {
   outlines: Outline[]
   /** Cards in the photos before this one: numbering carries on from there. */
   first?: number
+  /** The number of each card, when it isn't just the next one: a back has the number of its front. */
+  numbers?: number[]
   /** Only one card belongs in this photo: a tap elsewhere moves the outline there. */
   single?: boolean
   onChange: (outlines: Outline[]) => void
@@ -24,10 +26,11 @@ type OutlineEditorProps = {
  * A photo with every card found in it outlined and numbered. Tap a missed card to add it; tap an outline to
  * drag its corners or delete it.
  */
-export function OutlineEditor({ url, outlines, first = 0, single = false, onChange }: OutlineEditorProps) {
+export function OutlineEditor({ url, outlines, first = 0, numbers, single = false, onChange }: OutlineEditorProps) {
   const imageRef = useRef<HTMLImageElement>(null)
   const [selected, setSelected] = useState<Outline | null>(null)
   const [finding, setFinding] = useState<Point | null>(null)
+  const numberOf = (i: number) => numbers?.[i] ?? first + i + 1
   const at = selected ? outlines.indexOf(selected) : -1
 
   async function tap(e: MouseEvent) {
@@ -84,7 +87,7 @@ export function OutlineEditor({ url, outlines, first = 0, single = false, onChan
             className="pointer-events-none absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-accent-500 text-xs font-bold text-ink-950"
             style={{ left: `${middle(quad).x * 100}%`, top: `${middle(quad).y * 100}%` }}
           >
-            {first + i + 1}
+            {numberOf(i)}
           </span>
         ))}
         {finding && (
@@ -105,7 +108,7 @@ export function OutlineEditor({ url, outlines, first = 0, single = false, onChan
       <div className="flex min-h-17 items-center gap-2 p-3 text-sm">
         {at >= 0 ? (
           <>
-            <p className="flex-1 text-ink-300">{single ? 'Drag the corners to fit.' : `Card ${first + at + 1}: drag its corners to fit.`}</p>
+            <p className="flex-1 text-ink-300">{single ? 'Drag the corners to fit.' : `Card ${numberOf(at)}: drag its corners to fit.`}</p>
             <button type="button" onClick={remove} className={buttonSecondary}>
               <Icon name="trash" size={16} /> Delete
             </button>

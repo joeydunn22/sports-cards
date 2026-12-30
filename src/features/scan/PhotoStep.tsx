@@ -2,13 +2,14 @@ import { useState, type ChangeEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
 import type { Outline } from '../../lib/cardFinder'
-import { findCards, loadImage } from '../../lib/photos'
-import type { CapturedPhoto } from './captureState'
+import { photoFacts } from '../../lib/photoTime'
+import { sortShots, type BulkPhoto } from './bulkPhotos'
+import { openPhoto } from './openPhoto'
 import { OutlineEditor } from './OutlineEditor'
 
 type PhotoStepProps = {
-  photos: CapturedPhoto[]
-  onChange: (photos: CapturedPhoto[]) => void
+  photos: BulkPhoto[]
+  onChange: (photos: BulkPhoto[]) => void
 }
 
 /** Add photos for one side (fronts or backs) and check that every card was found. */
@@ -22,25 +23,17 @@ export function PhotoStep({ photos, onChange }: PhotoStepProps) {
     if (files.length === 0) return
     setBusy(true)
     setError(null)
-    const added: CapturedPhoto[] = []
+    const added: BulkPhoto[] = []
     try {
       for (const file of files) {
-        const img = await loadImage(file)
-        const outlines = await findCards(img)
-        added.push({
-          id: crypto.randomUUID(),
-          file,
-          url: URL.createObjectURL(file),
-          width: img.naturalWidth,
-          height: img.naturalHeight,
-          outlines,
-        })
+        added.push(await openPhoto({ file, name: file.name, ...(await photoFacts(file)) }, (blob) => URL.createObjectURL(blob)))
       }
     } catch {
       setError('Couldn’t open one of those photos. Try taking it again.')
     } finally {
       setBusy(false)
-      onChange([...photos, ...added])
+      // Picked from the library together: back in the order they were shot.
+      onChange([...photos, ...sortShots(added).photos])
     }
   }
 
@@ -50,7 +43,7 @@ export function PhotoStep({ photos, onChange }: PhotoStepProps) {
 
   function remove(id: string) {
     const photo = photos.find((p) => p.id === id)
-    if (photo) URL.revokeObjectURL(photo.url)
+    if (photo) for (const url of [photo.url, photo.thumbUrl]) URL.revokeObjectURL(url)
     onChange(photos.filter((p) => p.id !== id))
   }
 

@@ -79,13 +79,27 @@ describe('missedCards', () => {
   it('says where the card the other photo shows should be', () => {
     const { photo } = turnedLeft(layout(GRID))
     const missed = missedCards({ ...layout(GRID.filter((_, i) => i !== 4)), shownTurned: 1 }, photo)!
-    expect(missed.side).toBe('a')
-    expect(missed.quads).toHaveLength(1)
+    expect(missed.back).toEqual([])
+    expect(missed.front).toHaveLength(1)
     const expected = layout(GRID).outlines[4].quad
-    missed.quads[0].forEach((p, i) => {
+    missed.front[0].forEach((p, i) => {
       expect(p.x).toBeCloseTo(expected[i].x, 2)
       expect(p.y).toBeCloseTo(expected[i].y, 2)
     })
+  })
+
+  it('finds both when each photo misses another card, also a quarter turn apart', () => {
+    const { photo, from } = turnedLeft(layout(GRID))
+    const gone = from.indexOf(0)
+    const backs = { ...photo, outlines: photo.outlines.filter((_, i) => i !== gone) }
+    const missed = missedCards({ ...layout(GRID.filter((_, i) => i !== 5)), shownTurned: 1 }, backs)!
+    const near = (quad: Quad, expected: Quad) =>
+      quad.forEach((p, i) => expect(Math.hypot(p.x - expected[i].x, p.y - expected[i].y)).toBeLessThan(0.01))
+    expect([missed.front.length, missed.back.length]).toEqual([1, 1])
+    near(missed.front[0], layout(GRID).outlines[5].quad)
+    // The same corners, counted from the top left of the turned photo.
+    const corners = photo.outlines[gone].quad
+    near(missed.back[0], corners)
   })
 
   it('stays out of it when the layouts differ', () => {

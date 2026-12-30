@@ -6,8 +6,10 @@ import { useCreateScans, useReadScans, type ScanUpload } from '../../hooks/useSc
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
 import { getAiModel } from './aiModel'
-import { cardSpots, initialOrder, swap, type CapturedPhoto } from './captureState'
+import { orderAcross, type BulkPhoto } from './bulkPhotos'
+import { cardSpots, swap } from './captureState'
 import { cropAll } from './cropCards'
+import { fillInMissed } from './fillIn'
 import { PairGrid } from './PairGrid'
 import { PhotoStep } from './PhotoStep'
 import { ActionBar, Shell } from './ScanShell'
@@ -31,8 +33,8 @@ export function CapturePage() {
   const [skippedAi, setSkippedAi] = useState(false)
   const [stack, setStack] = useState<Stack>(() => ({ sport: lastStackSport(), year: '', set_name: '' }))
   const [step, setStep] = useState<Step>('fronts')
-  const [fronts, setFronts] = useState<CapturedPhoto[]>([])
-  const [backs, setBacks] = useState<CapturedPhoto[]>([])
+  const [fronts, setFronts] = useState<BulkPhoto[]>([])
+  const [backs, setBacks] = useState<BulkPhoto[]>([])
   const [order, setOrder] = useState<number[]>([])
   const [selected, setSelected] = useState<number | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -63,9 +65,18 @@ export function CapturePage() {
     navigate('/scan')
   }
 
+  /** With a back photo for every front photo, cards missed in one are outlined from the other. */
+  async function changeBacks(next: BulkPhoto[]) {
+    setBacks(next)
+    if (next.length <= backs.length || next.length !== fronts.length) return
+    const all = await fillInMissed([...fronts, ...next], fronts.map((front, i) => ({ front, back: next[i] })))
+    setFronts((now) => (now === fronts ? all.slice(0, fronts.length) : now))
+    setBacks((now) => (now === next ? all.slice(fronts.length) : now))
+  }
+
   function goToPairs(withBacks: boolean) {
     if (!withBacks) setBacks([])
-    setOrder(initialOrder(frontSpots.length))
+    setOrder(orderAcross(fronts, withBacks ? backs : []))
     setSelected(null)
     crops.current = null
     setStep('pairs')
@@ -106,7 +117,7 @@ export function CapturePage() {
   }
 
   function reset() {
-    for (const photo of [...fronts, ...backs]) URL.revokeObjectURL(photo.url)
+    for (const photo of [...fronts, ...backs]) for (const url of [photo.url, photo.thumbUrl]) URL.revokeObjectURL(url)
     setFronts([])
     setBacks([])
     setOrder([])
@@ -201,12 +212,12 @@ export function CapturePage() {
             <section className={`${panel} mb-3 p-4`}>
               <p className="font-semibold">Now flip each card over where it lies</p>
               <p className="mt-1 text-sm text-ink-300">
-                Keep the same layout and take the photos in the same order, so each back lines up with its front.
+                Keep the same layout and take the photos in the same order. It doesn’t matter which way you hold the phone.
                 The back is where the year and card number usually are.
               </p>
             </section>
           )}
-          <PhotoStep photos={backs} onChange={setBacks} />
+          <PhotoStep photos={backs} onChange={(next) => void changeBacks(next)} />
           {backs.length > 0 && !countsMatch && (
             <p className="mt-3 rounded-xl bg-amber-950/60 px-3 py-2 text-sm text-amber-200">
               {backSpots.length} backs for {frontSpots.length} fronts. Add or delete outlines until they match.

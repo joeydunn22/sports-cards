@@ -6,6 +6,7 @@ import type { BulkPhoto, Sheet } from './bulkPhotos'
 import { cardSpots, swap } from './captureState'
 import { OutlineEditor } from './OutlineEditor'
 import { PairGrid } from './PairGrid'
+import { matchBacks } from './photoMatch'
 
 type BulkSheetProps = {
   sheet: Sheet<BulkPhoto>
@@ -78,11 +79,12 @@ export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOut
             )}
           </span>
         )}
+        <span className="text-xs text-ink-500">{explain(sheet)}</span>
         {issue && <span className="text-sm text-amber-200">{issue}</span>}
         {!issue && filledIn > 0 && !done && (
-          <span className="text-sm text-amber-200">
-            {filledIn === 1 ? 'One card was' : `${filledIn} cards were`} hard to see, so the outline comes from the other
-            photo. Check that it fits.
+          <span className="text-sm text-ink-400">
+            {filledIn === 1 ? 'One card was' : `${filledIn} cards were`} hard to see and outlined with the help of the
+            other photo.
           </span>
         )}
         {!issue && otherOrder && !locked && (
@@ -126,6 +128,7 @@ export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOut
                     url={photo.url}
                     outlines={photo.outlines}
                     first={first}
+                    numbers={i === 1 && !issue ? backNumbers(order, first) : undefined}
                     onChange={(outlines) => onOutlines(photo.id, outlines)}
                   />
                 </div>
@@ -168,6 +171,23 @@ export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOut
       )}
     </section>
   )
+}
+
+/** Every back gets the number of the front it's paired with. */
+function backNumbers(order: number[], first: number): number[] {
+  const numbers: number[] = []
+  order.forEach((back, i) => (numbers[back] = first + i + 1))
+  return numbers
+}
+
+const TURNED = ['held the same way', 'backs turned a quarter right', 'backs turned halfway', 'backs turned a quarter left']
+
+/** Which photos these are and how the backs were laid over the fronts: what to go by when a pair is wrong. */
+function explain({ front, back }: Sheet<BulkPhoto>): string {
+  const match = back && matchBacks(front, back)
+  return [front.name, back?.name, match && TURNED[match.turn], match && match.misfit > 0.2 && 'cards don’t line up']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function SheetThumb({ photo, label }: { photo: BulkPhoto; label: string }) {

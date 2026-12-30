@@ -5,8 +5,7 @@ import { ToggleChip } from '../../components/ToggleChip'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
 import { useCreateScans, useReadScans } from '../../hooks/useScans'
 import { useWakeLock } from '../../hooks/useWakeLock'
-import { findCards, imagePixels, loadImage, releaseImage, shrinkPhoto } from '../../lib/photos'
-import { photoFacts, type PhotoFacts } from '../../lib/photoTime'
+import { photoFacts } from '../../lib/photoTime'
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
 import { getAiModel } from './aiModel'
@@ -25,16 +24,11 @@ import {
 import { cardSpots, initialOrder } from './captureState'
 import { cropAll } from './cropCards'
 import { fillInMissed } from './fillIn'
-import { matchBacks, photoLook } from './photoMatch'
+import { openPhoto, type Picked } from './openPhoto'
+import { matchBacks } from './photoMatch'
 import { ActionBar, Shell } from './ScanShell'
 import { lastStackSport, rememberStackSport, stackToSave, type Stack } from './stack'
 import { StackPicker } from './StackPicker'
-
-/** Enough detail to check outlines and find a tapped card. */
-const PREVIEW_MAX_EDGE = 1200
-const THUMB_MAX_EDGE = 480
-/** Enough detail to tell the small print of a back from a picture. */
-const LOOK_FROM = 1600
 
 const SHOT_ORDERS: { id: ShotOrder; label: string }[] = [
   { id: 'alternate', label: 'Front, back, front, back' },
@@ -42,9 +36,9 @@ const SHOT_ORDERS: { id: ShotOrder; label: string }[] = [
   { id: 'fronts', label: 'Fronts only' },
 ]
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const SORTED_BY = { time: 'sorted by time taken', name: 'sorted by photo number', picked: 'in the order picked' }
 
-type Picked = PhotoFacts & { file: File; name: string }
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
  * A whole session's photos picked from the library at once: put in the order they were shot, paired front with
@@ -346,6 +340,11 @@ export function BulkPage() {
         </section>
       )}
 
+      {picked.length > 0 && !finding && (
+        <p className="mb-2 text-xs text-ink-500">
+          v{__BUILD__.version ?? 'dev'} · {SORTED_BY[sorted.by]}
+        </p>
+      )}
       <div className="flex flex-col gap-3">
         {!finding &&
           sheets.map((sheet) => {
@@ -398,32 +397,6 @@ export function BulkPage() {
       )}
     </Shell>
   )
-}
-
-/** Opens a photo once: finds its cards and keeps small copies to show. The file itself is read again for cutting. */
-async function openPhoto({ file, name, takenAt, turned }: Picked, makeUrl: (blob: Blob) => string): Promise<BulkPhoto> {
-  const img = await loadImage(file)
-  try {
-    const outlines = await findCards(img)
-    const look = photoLook(imagePixels(img, LOOK_FROM), outlines)
-    const preview = await shrinkPhoto(img, PREVIEW_MAX_EDGE)
-    const thumb = await shrinkPhoto(img, THUMB_MAX_EDGE)
-    return {
-      id: crypto.randomUUID(),
-      file,
-      name,
-      takenAt,
-      url: makeUrl(preview),
-      thumbUrl: makeUrl(thumb),
-      width: img.naturalWidth,
-      height: img.naturalHeight,
-      outlines,
-      look,
-      shownTurned: turned,
-    }
-  } finally {
-    releaseImage(img)
-  }
 }
 
 function Bar({ share }: { share: number }) {
