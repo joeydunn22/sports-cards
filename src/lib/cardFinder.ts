@@ -69,6 +69,8 @@ const MIN_LABEL_CELLS = 60
 const LABEL_GAP = 5
 /** Holders this narrow for their length are slabs or magnetic cases. */
 const NARROW = 0.7
+/** Holders this narrow are taken for slabs and kept whole: PSA's come out at 0.59 to 0.63 from above, magnetic cases at 0.64 and up. */
+const SLAB_RATIO = 0.64
 /** Holders at least this wide for their length are toploaders. */
 const TOPLOADER_RATIO = 0.735
 /** Cards and sleeves are within this of 0.72 wide for their height; toploaders are wider. */
@@ -299,6 +301,7 @@ export function cardInHolder(pixels: Pixels, holder: Quad, map: CellMap | null):
  * certain (a frame printed on a card with nothing round it looks much like a card in a toploader).
  */
 function cardOf(candidates: Candidate[], holderRatio: number, step: (quad: Point[]) => number): Candidate | null {
+  if (holderRatio < SLAB_RATIO) return null
   const best = (fit: Fit) => clearest(candidates.filter((c) => c.fit === fit))
   const inCase = best('case')
   if (holderRatio < NARROW) return inCase && (!best('slab') || step(inCase.quad) >= MIN_STEP) ? inCase : null
