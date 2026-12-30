@@ -84,6 +84,10 @@ export type Extraction = Reading & {
   cardsight?: CardSight
   /** The code printed on the back, "?" for digits that couldn't be read. */
   back_code?: string
+  /** The grading label, word for word. */
+  slab_label?: string
+  /** Set when the label doesn't name the parallel (see supabase/functions/scan-cards/slabLabel.ts). */
+  label_note?: string
   /** A variation the card or its slab names. */
   variation?: string
   /** What makes the AI suspect a short print. */
@@ -236,6 +240,7 @@ function allNotes(e: Extraction): FieldNotes {
     : null
   if (!lookup) {
     for (const field of e.uncertain_fields ?? []) note(field, 'AI isn’t sure about this. Check it.')
+    if (e.label_note) note('parallel', e.label_note)
     if (rainbow) note('parallel', rainbow)
     if (check?.kind === 'conflict') for (const field of check.fields) note(field, conflictNote(check))
     return notes

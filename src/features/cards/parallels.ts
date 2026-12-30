@@ -62,7 +62,9 @@ export function matchParallel(
   values: Spot & { parallel: string; print_run: string },
 ): ParallelMatch | null {
   if (!norm(values.year) || !norm(values.set_name)) return null
-  const rows = parallelsFor(list, values)
+  // Mega Box cards have print runs of their own: the set's /50 isn't theirs.
+  const mega = (name: string) => /\bmega\b/i.test(name)
+  const rows = parallelsFor(list, values).filter((p) => !values.parallel.trim() || mega(p.parallel) === mega(values.parallel))
   if (rows.length === 0) return null
   const set = setLabel(rows[0])
   const run = parseRun(values.print_run)

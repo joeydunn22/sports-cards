@@ -28,6 +28,10 @@ const reading = {
 }
 
 describe('settleParallel', () => {
+  it('keeps Mega Box cards apart from the set’s own print runs', () => {
+    expect(settleParallel({ ...reading, parallel: 'Gold Mega Box Refractor', print_run: 50 }, rainbow)).toBeNull()
+  })
+
   it('settles an unsure parallel from the print run, so no search is needed', () => {
     const result = settleParallel(reading, rainbow)
     expect(result?.reading).toMatchObject({ parallel: 'Red Refractor', uncertain_fields: [], needs_lookup: false })

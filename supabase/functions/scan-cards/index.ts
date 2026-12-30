@@ -34,6 +34,7 @@ import { cacheHint, entryFromSearch, findSpot, resolveFromCache, type Entry } fr
 import { checkBackCode, CODE_LOOKUP, codeSlugs, parseCodePage, type BackCode, type BackResult, type CodePage } from './backCode.ts'
 import { matchPage, parseSetPage, withCollectorInserts } from './cardpedia.ts'
 import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow, type RainbowNote } from './rainbow.ts'
+import { checkLabel } from './slabLabel.ts'
 import { asConflict, cardSightHint, compare, gaveHint, identify, needsAnotherPhoto, SPACING_MS, surer, withCardSight, type CardSight } from './cardsight.ts'
 import { usageDollars } from './pricing.ts'
 import { asStack, cardSightSegment, stackHint } from './stack.ts'
@@ -616,7 +617,9 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
 async function checkFirst(first: Reading, db: CardDatabase): Promise<Reading> {
   const parallels = await db.parallels(first)
   const settled = settleParallel(first, parallels)
-  const reading: Reading = settled ? { ...settled.reading, rainbow: settled.rainbow } : first
+  const named: Reading = settled ? { ...settled.reading, rainbow: settled.rainbow } : first
+  // A parallel its print run settled needs no word from the grading label.
+  const reading = settled?.rainbow.kind === 'settled' ? named : (checkLabel(named) as Reading)
   const verified = verify(reading, await db.spots(reading), parallels)
   return withCardSight({ ...verified.reading, check: verified.check }, first.cardsight)
 }
@@ -825,7 +828,7 @@ function toLookupUpdate(
       notes: input.notes ?? '',
     },
     Array.isArray(input.set_parallels) ? (input.set_parallels as ParallelGroup[]) : [],
-    { ...fields, uncertain_fields: (input.still_uncertain as string[] | undefined) ?? [] },
+    { ...fields, slab_label: reading.slab_label, uncertain_fields: (input.still_uncertain as string[] | undefined) ?? [] },
   )
 }
 

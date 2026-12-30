@@ -5,6 +5,8 @@
  * search. Pure, so it's unit tested (rainbow.test.ts, run by Vitest from the app). The app's form has a
  * twin in src/features/cards/parallels.ts.
  */
+import { isMegaBox } from './slabLabel.ts'
+
 export type Rainbow = {
   year: string
   set_name: string
@@ -48,7 +50,8 @@ export function settleParallel(reading: Reading, list: Rainbow[]): { reading: Re
   if (['year', 'set_name', 'insert_name', 'print_run'].some((f) => unsure.has(f))) return null
   const run = typeof reading.print_run === 'number' ? reading.print_run : null
   if (run == null) return null
-  const rows = rainbowFor(reading, list)
+  // Mega Box cards have print runs of their own: the set's /50 isn't theirs.
+  const rows = rainbowFor(reading, list).filter((p) => isMegaBox(p.parallel) === isMegaBox(reading.parallel) || !text(reading.parallel))
   if (rows.length === 0) return null
   const set = [text(rows[0].year), text(rows[0].set_name), text(rows[0].insert_name)].filter(Boolean).join(' ')
   const sameRun = rows.filter((p) => p.print_run === run)

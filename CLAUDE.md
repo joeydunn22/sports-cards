@@ -98,7 +98,7 @@ supabase/
     scan-cards/    Edge Function: sends inbox photos to Claude as a Message Batch and stores the readings;
                    verify.ts checks every reading against its set's checklist and builds the shortlist
                    for the second look, triage.ts decides which cards get that one second look, rainbow.ts settles a parallel from the
-                   print run, backCode.ts tells short prints by the code on the back, cache.ts settles cards from the card database first, cardsight.ts compares CardSight's identification, pricing.ts logs costs (all
+                   print run, slabLabel.ts checks the parallel against the grading label, backCode.ts tells short prints by the code on the back, cache.ts settles cards from the card database first, cardsight.ts compares CardSight's identification, pricing.ts logs costs (all
                    tested by Vitest). Also fetches sets' parallel lists (action "parallels"), and reads baseball
                    sets from Baseball Cardpedia (cardpedia.ts: page matching + parsing, tested; action "cardpedia").
                    Deploy with `npx supabase functions deploy scan-cards --use-api` (no Docker needed).
@@ -268,6 +268,9 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 - **Slabs and named relics (2026-12-29, my request after a CGC Authentic Trout "Patches" card was questioned):** the prompt takes a grading company's label as the best source, "Authentic" included. A doubted Relic is settled as yes when the set, insert or parallel says patch, relic, jersey and so on (`relicByName()` in `extraction.ts`); manufactured and commemorative patches keep the doubt.
 
 - **Grading read from the slab (built 2026-12-30, my request):** the scan returns `is_graded`, `grade_company`, `grade` and `cert_number` as fields of their own (before, they only showed up in the AI's notes), so review opens with Graded on and them filled in; the quick review deck shows them too. The form's "Cert / auth #" field appears once Graded is on, and takes letters and dashes. A doubt about them is only flagged on the field: it never costs a search or sends a card to "Needs you". Nothing is looked up online by cert number (my decision, 2026-12-28).
+
+- **The slab's label leads (built 2026-12-30, my request after a PSA label reading "BOWMAN CHROME M/B" came back as "Mojo Refractor"):** the AI first copies the label word for word (`slab_label`), then fills the fields from it. A parallel the label names is never disputed by the set's parallel list; one it doesn't name gets an amber note with the label's wording (`slabLabel.ts`, tested), unless the print run settled it.
+  - My rule: on a graded card, never go against what the label says. A label with "M/B" and no other finish means set `Bowman Chrome`, parallel `Mega Box Refractor`. `Mojo Refractor` is a real parallel too: on a slab only when the label says so, on an ungraded card when the pattern looks like it, marked to check. Mega Box print runs aren't compared with the regular set's.
 
 - **CardSight as a second identifier (built 2026-12-28, my request; untested with real cards).** cardsight.ai matches the card's picture against its own catalog while Claude reads what's printed; `cardsight.ts` in the function compares the two.
   - On only while the `CARDSIGHT_API_KEY` Edge Function secret exists; without it nothing is sent there. Free plan: 750 cards a month, hard cap. Over the cap, or if it fails, cards go on with Claude alone and the review page says so.

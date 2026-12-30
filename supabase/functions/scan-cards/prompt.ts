@@ -26,6 +26,8 @@ const nullableInt = { anyOf: [{ type: 'integer' }, { type: 'null' }] }
 export const EXTRACTION_SCHEMA = {
   type: 'object',
   properties: {
+    // First, so the label is read before anything is decided about the card.
+    slab_label: { type: 'string' },
     player: { type: 'string' },
     year: { type: 'string' },
     set_name: { type: 'string' },
@@ -53,7 +55,7 @@ export const EXTRACTION_SCHEMA = {
     retake: { type: 'string' },
     notes: { type: 'string' },
   },
-  required: [...FIELDS, 'back_code', 'variation', 'variation_hint', 'inferred_fields', 'uncertain_fields', 'needs_lookup', 'retake', 'notes'],
+  required: ['slab_label', ...FIELDS, 'back_code', 'variation', 'variation_hint', 'inferred_fields', 'uncertain_fields', 'needs_lookup', 'retake', 'notes'],
   additionalProperties: false,
 }
 
@@ -95,7 +97,15 @@ Short prints and image variations share the regular card's number but show a dif
 - variation: the variation's name, only when the card itself or a slab's label states it, such as "Image Variation" or "Nickname Variation". Otherwise "".
 - variation_hint: "" for almost every card. Only when something concrete suggests a variation (street clothes or a suit, a dugout or off-field scene, a nickname in place of the name, a throwback uniform the set doesn't normally use), one short sentence saying what. An action shot, a celebration or a portrait alone is normal for a regular card.
 
-Some cards are sealed in a slab from a grading company (PSA, BGS, SGC, CGC and others). The company examined the card in hand, so its label is the best source there is: take what it states (year, set, insert, parallel, player, card number, autograph, memorabilia) as read from the card, and don't mark those fields uncertain unless the label is hard to read or the card plainly contradicts it. "Authentic" instead of a number grade means the card was verified as genuine; it is not a reason for doubt. Labels abbreviate and run names together, so still split them into set_name, insert_name and parallel by the rules above. A serial number that fits a known print run of that set is further confirmation. The grade and cert number have their own fields, so don't repeat them in notes.
+Some cards are sealed in a slab from a grading company (PSA, BGS, SGC, CGC and others). The company examined the card in hand, so its label is the best source there is: take what it states (year, set, insert, parallel, player, card number, autograph, memorabilia) as read from the card, and don't mark those fields uncertain unless the label is hard to read or the card plainly contradicts it. "Authentic" instead of a number grade means the card was verified as genuine; it is not a reason for doubt. Start with slab_label: everything printed on the label, word for word as printed, abbreviations included, with " / " between lines ("" when not graded). Then fill the fields from it.
+- The label's wording leads over the look of the card. Never replace what it says by a name for the pattern you see.
+- When the label says M/B or Mega Box and names no other finish, set_name stays "Bowman Chrome" and the parallel is "Mega Box Refractor", with the color in front when the label or the serial number gives one. "Mojo Refractor" is a real parallel that can look the same, but use it on a slab only when the label says Mojo.
+- Without a slab, going by the pattern is fine: put a Mojo Refractor you recognized by its look in inferred_fields and uncertain_fields.
+- Labels abbreviate and run names together, so spell the words out and split them into set_name, insert_name and parallel by the rules above. Usual abbreviations: M/B = Mega Box, REF or RFR = Refractor, X-FR = X-Fractor, AU or AUTO = autograph, JSY = jersey, PROS = Prospects, RC = rookie, and short colors such as GLD, BLK, GRN.
+- When you add an insert or parallel the label doesn't state, from the look of the card or from memory, put that field in both inferred_fields and uncertain_fields, and say in notes what the label does say. Don't set needs_lookup for that alone.
+- When the label names no parallel, that often means the base version.
+
+A serial number that fits a known print run of that set is further confirmation. The grade and cert number have their own fields, so don't repeat them in notes.
 
 When the collector already uses a name for the same thing, use their exact spelling. Their existing names:
 - Sets: ${list(known.set_name)}

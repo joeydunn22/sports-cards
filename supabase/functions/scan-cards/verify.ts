@@ -5,6 +5,7 @@
  * Also picks the shortlist of cards a doubtful one could be, for the AI's second look. Pure, so it's unit
  * tested (verify.test.ts, run by Vitest from the app).
  */
+import { labelNames } from './slabLabel.ts'
 import type { Entry } from './cache.ts'
 import { rainbowFor, type Rainbow } from './rainbow.ts'
 
@@ -138,7 +139,8 @@ function checkSpot(reading: Reading, spots: Entry[]): Check | null {
 
 function checkParallel(reading: Reading, parallels: Rainbow[]): Check | null {
   const parallel = text(reading.parallel)
-  if (!parallel) return null
+  // The grading company named it, with the card in hand; lists often miss retail parallels.
+  if (!parallel || labelNames(reading)) return null
   const rows = rainbowFor(reading, parallels)
   if (rows.filter((r) => r.source !== 'collection').length < MIN_PARALLELS || listed(parallel, rows)) return null
   const set = [text(reading.year), text(reading.set_name), text(reading.insert_name)].filter(Boolean).join(' ')
