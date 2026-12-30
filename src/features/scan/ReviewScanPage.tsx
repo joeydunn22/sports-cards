@@ -122,7 +122,7 @@ export function ReviewScanPage() {
         backTo={fromDeck ? '/scan/review' : '/scan'}
         backLabel={fromDeck ? 'Quick review' : 'Inbox'}
       />
-      <CardPhotos front={scan.front_image_path} back={scan.back_image_path} />
+      <CardPhotos key={scan.id} front={scan.front_image_path} back={scan.back_image_path} pair />
       <AiStatus
         scan={scan}
         extraction={extraction}

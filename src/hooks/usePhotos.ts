@@ -15,7 +15,7 @@ export function usePhotoUrl(path: string | null | undefined, { thumb = false } =
     staleTime: (URL_TTL_SECONDS - 300) * 1000,
     gcTime: (URL_TTL_SECONDS - 300) * 1000,
     queryFn: async () => {
-      if (IS_DEMO) return demoPhotoUrl()
+      if (IS_DEMO) return demoPhotoUrl(target!.includes('back'))
       const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrl(target!, URL_TTL_SECONDS)
       if (error) throw error
       return data.signedUrl

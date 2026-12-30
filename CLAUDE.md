@@ -36,7 +36,7 @@ A private, mobile-first progressive web app (PWA) for cataloging my sports card 
 src/
   components/      shared UI: Field, ToggleChip, Icon (inline SVG set), PageHeader, ui.ts (button/panel classes),
                    Layout (bottom tabs on phone, top nav on desktop; hidden on task pages), SavedFlash (check on save),
-                   ZoomImage (pinch / double-tap zoom), WholePhoto (shows a photo only once it has fully loaded)
+                   ZoomImage (pinch / double-tap zoom), Lightbox (full screen, swipe front/back), SidePicker (Front | Back, arrows), WholePhoto (shows a photo only once it has fully loaded)
   features/
     auth/          AuthProvider, RequireAuth, LoginPage (email + password)
     cards/
@@ -299,6 +299,10 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - The scan reads the "1st Bowman" logo or slab label. A BP/BCP/BD number alone doesn't make a card a 1st Bowman.
   - Rookies by age: from 2006 on a card needs an RC logo or printed rookie wording; older cards usually have none, so the AI goes by the player's recognized rookie cards and marks RC as a guess to check.
   - The set checklists don't know about 1st Bowmans; Add card fills the flag only from another saved copy of the same card.
+
+- **Swipe between front and back (built 2026-12-30, my request):** `CardPhotos.tsx` is the one photo viewer for the card screen, edit, inbox review and quick review; `Lightbox.tsx` is its full screen.
+  - Phone: one photo at a time, swipe or tap Front | Back. Computer: arrows, arrow keys, or dragging in full screen; review and edit show both sides at once where there's room.
+  - Quick review: a swipe on the photos only flips them; save/fix swipes start on the details below. Arrow keys there still save/fix, except in full screen, where they flip.
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

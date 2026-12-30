@@ -22,7 +22,7 @@ const SWIPE = 110
 
 /**
  * Rapid review: the inbox's ready cards one at a time, every field on show. Swipe right (or Save) to
- * save it as read, left (or Fix) to open the full form. Cards the deck can't save safely (a blank
+ * save it as read, left (or Fix) to open the full form; on the photos a swipe flips front and back instead. Cards the deck can't save safely (a blank
  * required field, a card already owned) only offer the form.
  */
 export function RapidReviewPage() {
@@ -77,6 +77,8 @@ export function RapidReviewPage() {
     function onKey(e: KeyboardEvent) {
       const { scan, values, blocker, save, fix } = keys.current
       if (!scan || !values || (e.target as HTMLElement).tagName === 'INPUT') return
+      // Full-screen photos: the arrow keys flip those instead.
+      if (document.querySelector('[role="dialog"]')) return
       if (e.key === 'ArrowRight' && !blocker) save(scan, values)
       if (e.key === 'ArrowLeft') fix(scan)
     }
@@ -106,8 +108,12 @@ export function RapidReviewPage() {
         />
       ) : (
         <>
-          <SwipeCard key={scan.id} onSave={blocker ? undefined : () => save(scan, values)} onFix={() => fix(scan)}>
-            <CardPhotos front={scan.front_image_path} back={scan.back_image_path} />
+          <SwipeCard
+            key={scan.id}
+            photos={<CardPhotos front={scan.front_image_path} back={scan.back_image_path} pair arrowKeys={false} />}
+            onSave={blocker ? undefined : () => save(scan, values)}
+            onFix={() => fix(scan)}
+          >
             <Readout scan={scan} values={values} />
           </SwipeCard>
 
@@ -140,8 +146,13 @@ export function RapidReviewPage() {
   )
 }
 
-/** The card follows a sideways drag and tilts; let go past the threshold to save (right) or fix (left). */
-function SwipeCard({ children, onSave, onFix }: { children: ReactNode; onSave?: () => void; onFix: () => void }) {
+type SwipeCardProps = { photos: ReactNode; children: ReactNode; onSave?: () => void; onFix: () => void }
+
+/**
+ * The card follows a sideways drag on its details and tilts; let go past the threshold to save (right) or
+ * fix (left). The photos move along but don't start a drag: swiping there flips them, and must never save.
+ */
+function SwipeCard({ photos, children, onSave, onFix }: SwipeCardProps) {
   const [dx, setDx] = useState(0)
   const start = useRef<{ x: number; y: number; id: number; dragging: boolean } | null>(null)
 
@@ -173,11 +184,7 @@ function SwipeCard({ children, onSave, onFix }: { children: ReactNode; onSave?: 
   const hint = dx > 40 && onSave ? 'save' : dx < -40 ? 'fix' : null
   return (
     <div
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={up}
-      className={`relative touch-pan-y ${dx === 0 ? 'transition-transform duration-200' : ''}`}
+      className={`relative ${dx === 0 ? 'transition-transform duration-200' : ''}`}
       style={{ transform: `translateX(${dx}px) rotate(${dx / 30}deg)` }}
     >
       {hint && (
@@ -190,7 +197,10 @@ function SwipeCard({ children, onSave, onFix }: { children: ReactNode; onSave?: 
           {hint === 'save' ? 'Save' : 'Fix'}
         </span>
       )}
-      {children}
+      {photos}
+      <div onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} className="touch-pan-y">
+        {children}
+      </div>
     </div>
   )
 }

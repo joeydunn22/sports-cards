@@ -1,14 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { Icon } from '../../components/Icon'
-import { WholePhoto } from '../../components/WholePhoto'
 import { buttonSecondary, panel, sectionTitle } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
-import { usePhotoUrl } from '../../hooks/usePhotos'
 import { formatSerial } from '../../lib/format'
 import type { Card } from '../../types/card'
 import { CardBadges } from './CardBadges'
-import { Lightbox } from './CardPhotos'
+import { CardPhotos } from './CardPhotos'
 import { isSold } from './collection'
 import { teamColors } from './teamColors'
 import { TeamRule, TeamWash } from './TeamWash'
@@ -74,7 +72,7 @@ export function CardDetailPage() {
         </div>
       </div>
 
-      <PhotoCarousel card={card} />
+      <CardPhotos key={card.id} front={card.front_image_path} back={card.back_image_path} cardId={card.id} addMissing />
 
       <header className="mt-5 mb-5 flex flex-col gap-1">
         {card.team && (
@@ -123,83 +121,6 @@ function StepLink({ to, state, label, flip }: { to?: string; state: unknown; lab
     >
       {icon}
     </Link>
-  )
-}
-
-/** Front and back, one at a time: swipe between them, tap to open full screen (pinch to zoom there). */
-function PhotoCarousel({ card }: { card: Card }) {
-  const [shown, setShown] = useState(0)
-  const [open, setOpen] = useState<string | null>(null)
-  const all = [
-    ['front', card.front_image_path],
-    ['back', card.back_image_path],
-  ] as const
-  const sides = all.filter(([, path]) => path)
-  const missing = all.filter(([, path]) => !path)
-  const addLinks = missing.length > 0 && (
-    <div className="mt-3 flex justify-center gap-2">
-      {missing.map(([side]) => (
-        <Link
-          key={side}
-          to={`/cards/${card.id}/photo/${side}/new`}
-          className="flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-ink-400 active:bg-ink-800"
-        >
-          <Icon name="camera" size={16} /> Add {side} photo
-        </Link>
-      ))}
-    </div>
-  )
-  if (sides.length === 0) return addLinks
-
-  return (
-    <div className="mt-2">
-      <div
-        className="-mx-4 flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        onScroll={(e) => {
-          const el = e.currentTarget
-          setShown(Math.round(el.scrollLeft / el.clientWidth))
-        }}
-      >
-        {sides.map(([side, path]) => (
-          <div key={side} className="relative flex w-full shrink-0 snap-center justify-center px-4">
-            <BigPhoto path={path!} label={side === 'front' ? 'Front' : 'Back'} onOpen={() => setOpen(path)} />
-            <Link
-              to={`/cards/${card.id}/photo/${side}`}
-              aria-label={`Edit ${side} photo`}
-              className="absolute right-6 bottom-2 flex min-h-11 items-center gap-1.5 rounded-full bg-ink-950/75 px-3 text-sm font-medium text-ink-100 backdrop-blur active:bg-ink-800"
-            >
-              <Icon name="edit" size={16} /> Photo
-            </Link>
-          </div>
-        ))}
-      </div>
-      {sides.length > 1 && (
-        <div className="mt-3 flex justify-center gap-1.5" aria-hidden>
-          {sides.map(([side], i) => (
-            <span
-              key={side}
-              className={`h-1.5 rounded-full transition-all ${i === shown ? 'w-5 bg-ink-100' : 'w-1.5 bg-ink-600'}`}
-            />
-          ))}
-        </div>
-      )}
-      {addLinks}
-      {open && <Lightbox path={open} onClose={() => setOpen(null)} />}
-    </div>
-  )
-}
-
-function BigPhoto({ path, label, onOpen }: { path: string; label: string; onOpen: () => void }) {
-  const { data: url, isError } = usePhotoUrl(path)
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`View ${label.toLowerCase()} full size`}
-      className="grid aspect-[5/7] max-h-[60vh] w-full max-w-sm place-items-center overflow-hidden rounded-2xl bg-ink-900 shadow-[0_24px_50px_-18px_rgba(0,0,0,0.9)] ring-1 ring-white/[0.06]"
-    >
-      <WholePhoto url={url} label={label} failed={isError} />
-    </button>
   )
 }
 

@@ -78,7 +78,7 @@ export function EditCardPage() {
         backState={location.state}
         backLabel="Card"
       />
-      <CardPhotos front={card.front_image_path} back={card.back_image_path} cardId={card.id} />
+      <CardPhotos front={card.front_image_path} back={card.back_image_path} cardId={card.id} pair />
       <TeamRule colors={colors} />
       {/* key: remount with fresh values if the card changes underneath us */}
       <CardForm
