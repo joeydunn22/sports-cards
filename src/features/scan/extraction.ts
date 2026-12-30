@@ -20,6 +20,8 @@ type Reading = {
   sport?: string
   team?: string
   is_rookie?: boolean
+  /** Missing on readings from before 1st Bowman was read. */
+  is_first_bowman?: boolean
   is_auto?: boolean
   is_relic?: boolean
   /** Readings from before Patch merged into Relic. */
@@ -102,7 +104,7 @@ function relicByName(e: Extraction): boolean {
 }
 
 const TEXT_FIELDS = ['player', 'year', 'set_name', 'insert_name', 'parallel', 'card_number', 'sport', 'team'] as const
-const FLAG_FIELDS = ['is_rookie', 'is_auto', 'is_relic'] as const
+const FLAG_FIELDS = ['is_rookie', 'is_first_bowman', 'is_auto', 'is_relic'] as const
 
 /** The AI's reading as form values. Anything it didn't return keeps the fallback value. */
 export function extractionToForm(extraction: Extraction, fallback: CardFormValues): CardFormValues {
@@ -154,6 +156,7 @@ const LABELS: Record<string, string> = {
   sport: 'Sport',
   team: 'Team',
   is_rookie: 'RC',
+  is_first_bowman: '1st Bowman',
   is_auto: 'Auto',
   is_relic: 'Relic',
   serial_number: 'Serial',

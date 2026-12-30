@@ -13,6 +13,7 @@ export type CardFormValues = {
   insert_name: string
   parallel: string
   is_rookie: boolean
+  is_first_bowman: boolean
   is_auto: boolean
   is_relic: boolean
   serial_number: string
@@ -30,7 +31,7 @@ export type CardFormValues = {
   sold_date: string
 }
 
-export const FLAG_FIELDS = ['is_rookie', 'is_auto', 'is_relic', 'is_graded'] as const
+export const FLAG_FIELDS = ['is_rookie', 'is_first_bowman', 'is_auto', 'is_relic', 'is_graded'] as const
 
 export const emptyCardForm: CardFormValues = {
   player: '',
@@ -42,6 +43,7 @@ export const emptyCardForm: CardFormValues = {
   insert_name: '',
   parallel: '',
   is_rookie: false,
+  is_first_bowman: false,
   is_auto: false,
   is_relic: false,
   serial_number: '',
@@ -106,6 +108,7 @@ export const cardFormSchema = z
     insert_name: z.string(),
     parallel: z.string(),
     is_rookie: z.boolean(),
+    is_first_bowman: z.boolean(),
     is_auto: z.boolean(),
     is_relic: z.boolean(),
     serial_number: positiveInt,
@@ -155,6 +158,7 @@ export function toCardInput(v: CardFormValues): CardInput {
     insert_name: text(v.insert_name),
     parallel: text(v.parallel),
     is_rookie: v.is_rookie,
+    is_first_bowman: v.is_first_bowman,
     is_auto: v.is_auto,
     is_relic: v.is_relic,
     serial_number: int(v.serial_number),
@@ -187,6 +191,7 @@ export function fromCard(card: Card): CardFormValues {
     insert_name: str(card.insert_name),
     parallel: str(card.parallel),
     is_rookie: card.is_rookie,
+    is_first_bowman: card.is_first_bowman,
     is_auto: card.is_auto,
     is_relic: card.is_relic,
     serial_number: str(card.serial_number),

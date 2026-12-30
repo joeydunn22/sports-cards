@@ -197,6 +197,7 @@ function SwipeCard({ children, onSave, onFix }: { children: ReactNode; onSave?: 
 
 const FLAG_NAMES = [
   ['is_rookie', 'RC'],
+  ['is_first_bowman', '1st Bowman'],
   ['is_auto', 'Auto'],
   ['is_relic', 'Relic'],
 ] as const

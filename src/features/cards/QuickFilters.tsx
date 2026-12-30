@@ -3,6 +3,7 @@ import { sameFilters, type SavedFilter } from './savedFilters'
 
 const BUILT_IN: [FlagFilter, string][] = [
   ['is_rookie', 'Rookies'],
+  ['is_first_bowman', '1st Bowmans'],
   ['is_auto', 'Autos'],
   ['is_relic', 'Relics'],
   ['numbered', 'Numbered'],

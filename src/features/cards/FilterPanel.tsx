@@ -83,6 +83,7 @@ export function FilterPanel({ cards, filters, onChange, saved }: FilterPanelProp
           />
         ))}
       </div>
+      <p className="-mt-2 text-xs text-ink-500">RC and 1st Bowman together show cards with either one.</p>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex rounded-full bg-ink-950 p-1" role="group" aria-label="Show">
