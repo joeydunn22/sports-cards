@@ -26,6 +26,11 @@ type Reading = {
   is_patch?: boolean
   serial_number?: number | null
   print_run?: number | null
+  /** From a slab's label. Missing on readings from before 2026-12-30. */
+  is_graded?: boolean
+  grade_company?: string
+  grade?: string
+  cert_number?: string
 }
 
 /** The card against its set's checklist and parallel list (see supabase/functions/scan-cards/verify.ts). */
@@ -102,7 +107,8 @@ function relicByName(e: Extraction): boolean {
 }
 
 const TEXT_FIELDS = ['player', 'year', 'set_name', 'insert_name', 'parallel', 'card_number', 'sport', 'team'] as const
-const FLAG_FIELDS = ['is_rookie', 'is_auto', 'is_relic'] as const
+const FLAG_FIELDS = ['is_rookie', 'is_auto', 'is_relic', 'is_graded'] as const
+const GRADING_FIELDS = ['grade_company', 'grade', 'cert_number'] as const
 
 /** The AI's reading as form values. Anything it didn't return keeps the fallback value. */
 export function extractionToForm(extraction: Extraction, fallback: CardFormValues): CardFormValues {
@@ -116,6 +122,7 @@ export function extractionToForm(extraction: Extraction, fallback: CardFormValue
   for (const field of FLAG_FIELDS) {
     if (typeof e[field] === 'boolean') values[field] = e[field]
   }
+  if (e.is_graded) for (const field of GRADING_FIELDS) values[field] = e[field]?.trim() ?? ''
   if (e.is_patch || relicByName(extraction)) values.is_relic = true
   if (e.serial_number !== undefined) values.serial_number = e.serial_number == null ? '' : String(e.serial_number)
   if (e.print_run !== undefined) values.print_run = e.print_run == null ? '' : String(e.print_run)
@@ -158,6 +165,10 @@ const LABELS: Record<string, string> = {
   is_relic: 'Relic',
   serial_number: 'Serial',
   print_run: 'Print run',
+  is_graded: 'Graded',
+  grade_company: 'Grading company',
+  grade: 'Grade',
+  cert_number: 'Cert #',
 }
 
 export const fieldLabel = (field: string) => LABELS[field] ?? field

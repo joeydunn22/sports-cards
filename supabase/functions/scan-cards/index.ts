@@ -741,7 +741,8 @@ function toLookupUpdate(
   const sources = sourcesFrom(message, input)
 
   const fields = Object.fromEntries(FIELDS.map((f) => [f, input[f]]))
-  const changed = FIELDS.filter((f) => normalize(input[f]) !== normalize(reading[f]))
+  // A field the first reading didn't have (it's from before the field was added) is new, not corrected.
+  const changed = FIELDS.filter((f) => reading[f] !== undefined && normalize(input[f]) !== normalize(reading[f]))
   return done(
     {
       ...cost,

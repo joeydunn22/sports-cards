@@ -41,6 +41,13 @@ describe('readingRow', () => {
     expect(row?.final_wrong).toEqual(['parallel'])
   })
 
+  it('judges the slab’s label only on readings that covered it', () => {
+    const slab = { ...saved, is_graded: true, grade_company: 'PSA', grade: '10', cert_number: '48804668' }
+    expect(readingRow(reading, slab)?.first_wrong).toEqual([])
+    const read = { ...reading, is_graded: true, grade_company: 'PSA', grade: '10', cert_number: '48804666' }
+    expect(readingRow(read, slab)?.first_wrong).toEqual(['cert_number'])
+  })
+
   it('keeps none of CardSight’s data', () => {
     const cardsight = { kind: 'differs' as const, fields: ['year'], note: 'CardSight says 2022.' }
     const check = { kind: 'conflict' as const, by: 'cardsight' as const, fields: ['year'], note: cardsight.note }

@@ -672,14 +672,20 @@ export function CardForm({
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {isGraded ? (
             <>
-              <Field label="Grading company" htmlFor="grade_company">
+              <Field label="Grading company" htmlFor="grade_company" warning={fieldNotes.grade_company}>
                 {textInput('grade_company', { list: 'grade_company', autoCapitalize: 'characters' })}
               </Field>
-              <Field label="Grade" htmlFor="grade" hint="e.g. 10, 9.5, Authentic">
-                {textInput('grade', { inputMode: 'decimal' })}
+              <Field label="Grade" htmlFor="grade" hint="e.g. 10, 9.5, Authentic" warning={fieldNotes.grade}>
+                {textInput('grade', { autoCapitalize: 'words' })}
               </Field>
-              <Field label="Cert #" htmlFor="cert_number">
-                {textInput('cert_number', { inputMode: 'numeric' })}
+              <Field
+                label="Cert / auth #"
+                htmlFor="cert_number"
+                hint="From the slab’s label"
+                warning={fieldNotes.cert_number}
+                className="col-span-2"
+              >
+                {textInput('cert_number', { autoCapitalize: 'characters', autoCorrect: 'off', spellCheck: false })}
               </Field>
             </>
           ) : (

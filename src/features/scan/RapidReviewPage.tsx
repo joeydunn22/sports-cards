@@ -219,6 +219,10 @@ function Readout({ scan, values: v }: { scan: CardScan; values: CardFormValues }
     ['Sport', v.sport, notes.sport],
     ['Flags', flags.join(' · ') || 'None', flagNote],
   ]
+  if (v.is_graded || notes.is_graded) {
+    rows.push(['Graded', v.is_graded ? [v.grade_company, v.grade].filter(Boolean).join(' ') || 'Yes' : 'No', notes.is_graded ?? notes.grade_company ?? notes.grade])
+  }
+  if (v.is_graded) rows.push(['Cert #', v.cert_number, notes.cert_number])
   if (Number(v.quantity) > 1) rows.push(['Quantity', v.quantity])
 
   return (

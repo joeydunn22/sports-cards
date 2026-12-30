@@ -62,6 +62,9 @@ describe('resolveFromCache', () => {
 
   it('leaves doubts about the copy in hand to the web search', () => {
     expect(resolveFromCache({ ...reading, uncertain_fields: ['parallel'] }, [entry()], FIELDS)).toBeNull()
+    // A cert number that's hard to read isn't worth a search, but stays flagged.
+    const cert = resolveFromCache({ ...reading, uncertain_fields: ['team', 'cert_number'] }, [entry()], FIELDS)
+    expect(cert?.still_uncertain).toEqual(['cert_number'])
     expect(cacheHint(entry())).toBe(
       'Known from a card in the collection: 2023 Bowman Chrome #150 is Corbin Carroll (Arizona Diamondbacks), a rookie card.',
     )
