@@ -79,6 +79,12 @@ describe('parseCardText', () => {
     expect(insert.values).toMatchObject({ insert_name: 'Prospect Autographs', is_auto: true, parallel: 'Blue Refractor' })
   })
 
+  it('tells the 1st Bowman label from the Bowman set', () => {
+    expect(parse('2022 Bowman Chrome Bryce Harper first bowman').values).toMatchObject({ is_first_bowman: true, set_name: 'Bowman Chrome', player: 'Bryce Harper' })
+    expect(parse('2022 1st Bowman Chrome Bryce Harper').values).toMatchObject({ is_first_bowman: true, set_name: 'Bowman Chrome' })
+    expect(parse('2022 Bowman Chrome Bryce Harper').values.is_first_bowman).toBeUndefined()
+  })
+
   it('reads a grade', () => {
     expect(parse('Tyler Colvin PSA 10').values).toMatchObject({ is_graded: true, grade_company: 'PSA', grade: '10' })
     expect(parse('Tyler Colvin beckett 9.5').values).toMatchObject({ grade_company: 'BGS', grade: '9.5' })

@@ -16,11 +16,19 @@ const FIELDS = [
   'sport',
   'team',
   'is_rookie',
+  'is_first_bowman',
   'is_auto',
   'is_relic',
   'serial_number',
   'print_run',
+  'is_graded',
+  'grade_company',
+  'grade',
+  'cert_number',
 ] as const
+
+/** Read off a slab’s label since 2026-12-30. */
+const GRADING: readonly string[] = ['is_graded', 'grade_company', 'grade', 'cert_number']
 
 type Values = Partial<Record<(typeof FIELDS)[number], unknown>>
 
@@ -35,7 +43,12 @@ function wrongFields(read: Values, saved: CardInput): string[] {
   // "Reds" is saved as "Cincinnati Reds": the app's spelling, not the AI's mistake.
   const team = (value: unknown) =>
     standardTeam(typeof value === 'string' ? value : '', { sport: saved.sport, year: saved.year, known: [] })
-  return FIELDS.filter((f) =>
+  // Readings from before 1st Bowman or the slab's label were asked for didn't get them wrong.
+  const asked = FIELDS.filter(
+    (f) =>
+      (f !== 'is_first_bowman' || read[f] !== undefined) && (!GRADING.includes(f) || read.is_graded !== undefined),
+  )
+  return asked.filter((f) =>
     f === 'team' ? norm(team(read.team)) !== norm(team(saved.team)) : norm(read[f]) !== norm(saved[f]),
   )
 }

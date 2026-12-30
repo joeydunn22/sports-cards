@@ -122,7 +122,7 @@ const FLAGS: [keyof CardFormValues, RegExp][] = [
 
 const FORM_ORDER: (keyof CardFormValues)[] = [
   'year', 'set_name', 'sport', 'player', 'card_number', 'insert_name', 'team', 'parallel', 'serial_number',
-  'print_run', 'is_rookie', 'is_auto', 'is_relic', 'is_graded', 'grade_company', 'grade',
+  'print_run', 'is_rookie', 'is_first_bowman', 'is_auto', 'is_relic', 'is_graded', 'grade_company', 'grade',
 ]
 
 const titleCase = (text: string) =>
@@ -171,6 +171,13 @@ export function parseCardText(input: string, context: QuickContext): QuickParse 
       values.print_run = String(Number(m[1]))
       return true
     })
+  }
+  // "1st Bowman" is the label, not the set, unless it's the only Bowman said ("2022 1st Bowman Chrome").
+  const first = /\b(?:1st|first)\s+(bowman)\b/i.exec(text)
+  if (first) {
+    values.is_first_bowman = true
+    const setSaidToo = (text.match(/\bbowman\b/gi) ?? []).length > 1
+    text = text.replace(first[0], setSaidToo ? ' ' : first[1])
   }
   read(/\b(psa|bgs|beckett|sgc|cgc|hga|csg)\s+(\d{1,2}(?:\.5)?|authentic)\b/i, (m) => {
     values.is_graded = true

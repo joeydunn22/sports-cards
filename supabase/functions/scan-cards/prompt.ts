@@ -10,10 +10,15 @@ export const FIELDS = [
   'sport',
   'team',
   'is_rookie',
+  'is_first_bowman',
   'is_auto',
   'is_relic',
   'serial_number',
   'print_run',
+  'is_graded',
+  'grade_company',
+  'grade',
+  'cert_number',
 ] as const
 
 const nullableInt = { anyOf: [{ type: 'integer' }, { type: 'null' }] }
@@ -30,10 +35,15 @@ export const EXTRACTION_SCHEMA = {
     sport: { type: 'string' },
     team: { type: 'string' },
     is_rookie: { type: 'boolean' },
+    is_first_bowman: { type: 'boolean' },
     is_auto: { type: 'boolean' },
     is_relic: { type: 'boolean' },
     serial_number: nullableInt,
     print_run: nullableInt,
+    is_graded: { type: 'boolean' },
+    grade_company: { type: 'string' },
+    grade: { type: 'string' },
+    cert_number: { type: 'string' },
     inferred_fields: { type: 'array', items: { type: 'string', enum: FIELDS } },
     uncertain_fields: { type: 'array', items: { type: 'string', enum: FIELDS } },
     needs_lookup: { type: 'boolean' },
@@ -64,12 +74,20 @@ Other fields:
 - card_number: exactly as printed, without "#" or "No.", such as "12", "BDC-150", "RA-JH".
 - sport: Baseball, Basketball, Football, Hockey, Soccer, and so on.
 - team: the team shown on the card, as its full common name, such as "Baltimore Orioles".
-- is_rookie: true when the card has an RC logo or a printed rookie designation.
+- is_rookie: true for a true rookie card. Judge it by the card's age:
+  - Cards with an RC logo, a printed rookie designation (Rated Rookie, Rookie Card, Young Guns) or "RC"/"Rookie" on a slab label: true.
+  - Cards from 2006 on without any of those: false. Prospect cards, 1st Bowman cards included, are not rookie cards.
+  - Cards from before 2006 usually carry no logo, so its absence says nothing. Go by what price guides and collectors list as the player's rookie cards: a card from their recognized rookie year in a regular, traded or update set (1989 Upper Deck Ken Griffey Jr., 1990 Score Traded Frank Thomas) is true. When you know this rather than read it, put is_rookie in inferred_fields; when you don't know, answer false and put it in uncertain_fields.
+- is_first_bowman: true when the card is the player's 1st Bowman card: it has the "1st Bowman" logo ("1st", "1st Bowman Card", "1st Bowman Chrome" and similar, usually by the Bowman logo or a corner of the front), or the slab label says so. It exists only on Bowman products (Bowman, Bowman Chrome, Bowman Draft, Bowman University and so on), in every parallel and autograph version. A BP/BCP/BD number alone doesn't make it one: players have prospect cards in later years too. If the logo's spot is hidden by glare, use what you know and put it in uncertain_fields. It is separate from is_rookie: most 1st Bowman cards are not rookie cards, though an older one can be both. This flag records it, so notes needn't repeat it.
 - is_auto: true when the card is signed (on-card or sticker autograph).
 - is_relic: true when the card holds any piece of memorabilia: a jersey swatch, a patch, a bat or ball piece. When the card or its slab label calls it a patch, relic, jersey or other memorabilia card, that settles it: don't mark is_relic uncertain or ask for a lookup because you can't judge the piece itself from the photo.
 - serial_number and print_run: from a stamped serial such as "23/99" (serial 23, print run 99); a 1/1 is 1 and 1. Use null for both when the card is not serial numbered.
+- is_graded: true when the card is sealed in a grading company's slab with its label, "Authentic" slabs included. A toploader, penny sleeve or magnetic case without such a label is not graded.
+- grade_company: the company on the slab's label, by its usual initials (PSA, BGS, SGC, CGC). "" when not graded.
+- grade: only the card's overall grade, such as "10", "9.5" or "Authentic", without words like "Gem Mint". "" when not graded.
+- cert_number: the certification number printed on the slab's label, every digit and any letters, dashes or leading zeros as printed; it is not the card number or the card's serial number. "" when not graded or when no part of it can be read. If you can't read all of it for certain, mark cert_number uncertain, but never set needs_lookup or ask for a retake over grade_company, grade or cert_number: the collector has the slab in hand.
 
-Some cards are sealed in a slab from a grading company (PSA, BGS, SGC, CGC and others). The company examined the card in hand, so its label is the best source there is: take what it states (year, set, insert, parallel, player, card number, autograph, memorabilia) as read from the card, and don't mark those fields uncertain unless the label is hard to read or the card plainly contradicts it. "Authentic" instead of a number grade means the card was verified as genuine; it is not a reason for doubt. Labels abbreviate and run names together, so still split them into set_name, insert_name and parallel by the rules above. A serial number that fits a known print run of that set is further confirmation.
+Some cards are sealed in a slab from a grading company (PSA, BGS, SGC, CGC and others). The company examined the card in hand, so its label is the best source there is: take what it states (year, set, insert, parallel, player, card number, autograph, memorabilia) as read from the card, and don't mark those fields uncertain unless the label is hard to read or the card plainly contradicts it. "Authentic" instead of a number grade means the card was verified as genuine; it is not a reason for doubt. Labels abbreviate and run names together, so still split them into set_name, insert_name and parallel by the rules above. A serial number that fits a known print run of that set is further confirmation. The grade and cert number have their own fields, so don't repeat them in notes.
 
 When the collector already uses a name for the same thing, use their exact spelling. Their existing names:
 - Sets: ${list(known.set_name)}

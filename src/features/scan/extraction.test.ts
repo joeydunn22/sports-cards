@@ -243,3 +243,32 @@ describe('a relic named as one', () => {
     expect(extractionToForm({ ...trout, uncertain_fields: [] }, emptyCardForm).is_relic).toBe(false)
   })
 })
+
+describe('a graded card', () => {
+  const slab = { player: 'Yordan Alvarez', is_graded: true, grade_company: 'PSA', grade: '10', cert_number: '48804668' }
+
+  it('comes up for review with Graded on and its label filled in', () => {
+    expect(extractionToForm(slab, emptyCardForm)).toMatchObject({
+      is_graded: true,
+      grade_company: 'PSA',
+      grade: '10',
+      cert_number: '48804668',
+    })
+  })
+
+  it('stays graded when a second look only returns the other fields', () => {
+    const form = extractionToForm({ ...slab, lookup: { fields: { player: 'Yordan Alvarez' } } }, emptyCardForm)
+    expect(form).toMatchObject({ is_graded: true, cert_number: '48804668' })
+  })
+
+  it('flags a cert number that was hard to read, without holding the card back', () => {
+    const e = { ...slab, uncertain_fields: ['cert_number'] }
+    expect(fieldNotes(e).cert_number).toMatch(/isn’t sure/)
+    expect(inboxSection({ status: 'ready', extraction: { ...e, triage: 'ready' } })).toBe('ready')
+  })
+
+  it('leaves an ungraded card without grading details', () => {
+    const raw = { is_graded: false, grade_company: '', grade: '', cert_number: '' }
+    expect(extractionToForm(raw, emptyCardForm)).toMatchObject({ is_graded: false, grade_company: '', cert_number: '' })
+  })
+})

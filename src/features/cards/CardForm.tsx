@@ -58,6 +58,7 @@ type TextFieldName = {
 
 const FLAGS = [
   ['is_rookie', 'RC'],
+  ['is_first_bowman', '1st Bowman'],
   ['is_auto', 'Auto'],
   ['is_relic', 'Relic'],
   ['is_graded', 'Graded'],
@@ -163,9 +164,9 @@ export function CardForm({
     return () => window.clearTimeout(timer)
   }, [status])
 
-  const [setName, sport, isRookie, isAuto, isRelic, isGraded] = useWatch({
+  const [setName, sport, isRookie, isFirstBowman, isAuto, isRelic, isGraded] = useWatch({
     control,
-    name: ['set_name', 'sport', 'is_rookie', 'is_auto', 'is_relic', 'is_graded'],
+    name: ['set_name', 'sport', 'is_rookie', 'is_first_bowman', 'is_auto', 'is_relic', 'is_graded'],
   })
   const [player, year, insertName, parallel, cardNumber, serial, printRun, cert] = useWatch({
     control,
@@ -235,7 +236,13 @@ export function CardForm({
         duplicates.excludeId,
       )
     : []
-  const flagValues = { is_rookie: isRookie, is_auto: isAuto, is_relic: isRelic, is_graded: isGraded }
+  const flagValues = {
+    is_rookie: isRookie,
+    is_first_bowman: isFirstBowman,
+    is_auto: isAuto,
+    is_relic: isRelic,
+    is_graded: isGraded,
+  }
   const hasMoney = Boolean(
     initialValues.purchase_price || initialValues.estimated_value || initialValues.sold_price,
   )
@@ -672,14 +679,20 @@ export function CardForm({
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {isGraded ? (
             <>
-              <Field label="Grading company" htmlFor="grade_company">
+              <Field label="Grading company" htmlFor="grade_company" warning={fieldNotes.grade_company}>
                 {textInput('grade_company', { list: 'grade_company', autoCapitalize: 'characters' })}
               </Field>
-              <Field label="Grade" htmlFor="grade" hint="e.g. 10, 9.5, Authentic">
-                {textInput('grade', { inputMode: 'decimal' })}
+              <Field label="Grade" htmlFor="grade" hint="e.g. 10, 9.5, Authentic" warning={fieldNotes.grade}>
+                {textInput('grade', { autoCapitalize: 'words' })}
               </Field>
-              <Field label="Cert #" htmlFor="cert_number">
-                {textInput('cert_number', { inputMode: 'numeric' })}
+              <Field
+                label="Cert / auth #"
+                htmlFor="cert_number"
+                hint="From the slab’s label"
+                warning={fieldNotes.cert_number}
+                className="col-span-2"
+              >
+                {textInput('cert_number', { autoCapitalize: 'characters', autoCorrect: 'off', spellCheck: false })}
               </Field>
             </>
           ) : (

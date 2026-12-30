@@ -40,6 +40,16 @@ describe('filterCards', () => {
     expect(filterCards([...all, glared], { ...emptyFilters, flags: ['glare'] })).toEqual([glared])
   })
 
+  it('shows rookies, 1st Bowmans, or either when both are picked', () => {
+    const first = makeCard({ is_first_bowman: true, is_auto: true })
+    const both = makeCard({ is_rookie: true, is_first_bowman: true })
+    const cards = [...all, first, both]
+    expect(filterCards(cards, { ...emptyFilters, flags: ['is_rookie'] })).toEqual([ohtani, both])
+    expect(filterCards(cards, { ...emptyFilters, flags: ['is_first_bowman'] })).toEqual([first, both])
+    expect(filterCards(cards, { ...emptyFilters, flags: ['is_rookie', 'is_first_bowman'] })).toEqual([ohtani, first, both])
+    expect(filterCards(cards, { ...emptyFilters, flags: ['is_rookie', 'is_first_bowman', 'is_auto'] })).toEqual([first])
+  })
+
   it('combines flags', () => {
     expect(filterCards(all, { ...emptyFilters, flags: ['is_auto', 'numbered'] })).toEqual([soto])
     expect(filterCards(all, { ...emptyFilters, flags: ['is_rookie', 'numbered'] })).toEqual([])

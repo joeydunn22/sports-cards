@@ -21,6 +21,9 @@ type Reading = Record<string, unknown> & { uncertain_fields?: string[] }
 /** Fields a checklist spot can settle. Parallels, serials and memorabilia depend on the copy in hand. */
 const CACHEABLE = ['player', 'year', 'set_name', 'insert_name', 'card_number', 'team', 'sport', 'is_rookie']
 
+/** Read off a slab's label: no checklist knows them, so a doubt here is the collector's to check, not worth a search. */
+const FROM_LABEL = ['is_graded', 'grade_company', 'grade', 'cert_number']
+
 /** Same normalization as the database's checklist_norm() and the app's duplicate matching. */
 const norm = (value: unknown) => (typeof value === 'string' ? value.toLowerCase().replace(/[^a-z0-9]/g, '') : '')
 
@@ -56,7 +59,8 @@ export function findSpot(reading: Reading, entries: Entry[]): Entry | null {
  */
 export function resolveFromCache(reading: Reading, entries: Entry[], fields: readonly string[]) {
   const entry = findSpot(reading, entries)
-  if (!entry || (reading.uncertain_fields ?? []).some((f) => !CACHEABLE.includes(f))) return null
+  const doubts = reading.uncertain_fields ?? []
+  if (!entry || doubts.some((f) => !CACHEABLE.includes(f) && !FROM_LABEL.includes(f))) return null
   // The database only knows some sets, so "the one Trout #27 we have" isn't proof of the set or year. It
   // settles them only when it agrees with the reading's guess; otherwise it's a lead for the second look.
   if (norm(entry.year) !== norm(reading.year) || norm(entry.set_name) !== norm(reading.set_name)) return null
@@ -75,7 +79,7 @@ export function resolveFromCache(reading: Reading, entries: Entry[], fields: rea
     fields: settled,
     changed: fields.filter((f) => norm(settled[f]) !== norm(reading[f]) || (f === 'is_rookie' && settled[f] !== reading[f])),
     confirmed: CACHEABLE,
-    still_uncertain: [] as string[],
+    still_uncertain: doubts.filter((f) => FROM_LABEL.includes(f)),
     sources: entry.source_url ? [{ url: entry.source_url, title: entry.source === 'cardpedia' ? 'Baseball Cardpedia' : 'Earlier checklist search' }] : [],
     notes:
       entry.source === 'collection'
