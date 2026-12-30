@@ -2,9 +2,21 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Outline } from '../../lib/cardFinder'
 import { guessShotOrder, pairShots, rememberUploaded, shotKey, sortShots, uploadedShots } from './bulkPhotos'
 
-const outline = {} as Outline
-/** `a9` is photo a with 9 cards in it. */
-const photos = (...specs: string[]) => specs.map((s) => ({ id: s[0], outlines: Array<Outline>(Number(s.slice(1))).fill(outline) }))
+const outline = (i: number): Outline => {
+  const [x, y] = [0.1 + (i % 3) * 0.3, 0.1 + Math.floor(i / 3) * 0.3]
+  const quad: Outline['quad'] = [{ x, y }, { x: x + 0.15, y }, { x: x + 0.15, y: y + 0.2 }, { x, y: y + 0.2 }]
+  return { quad, holder: quad }
+}
+const NO_PIXELS = { width: 1, height: 1, data: new Uint8ClampedArray(4) }
+/** `a9` is photo a with 9 cards in it; `a9f` and `a9b` look like fronts and backs. */
+const photos = (...specs: string[]) =>
+  specs.map((s) => ({
+    id: s[0],
+    width: 1000,
+    height: 1000,
+    outlines: Array.from({ length: Number(s[1]) }, (_, i) => outline(i)),
+    look: { small: NO_PIXELS, print: s[2] ? (s[2] === 'f' ? 0.4 : 0.7) : null },
+  }))
 const pairs = (sheets: ReturnType<typeof pairShots>) => sheets.map((s) => s.front.id + (s.back?.id ?? '-'))
 const shot = (name: string, takenAt: string | null = null) => ({ name, takenAt })
 
@@ -48,6 +60,16 @@ describe('pairShots', () => {
     expect(pairs(pairShots(photos('a9', 'b9'), 'alternate', new Set(), new Set(['a:b'])))).toEqual(['ba'])
   })
 
+  it('puts the fronts first whichever side was shot first', () => {
+    expect(pairs(pairShots(photos('a9b', 'b9f', 'c9f', 'd9b'), 'alternate'))).toEqual(['ba', 'cd'])
+    expect(pairs(pairShots(photos('a9b', 'b9f'), 'alternate', new Set(), new Set(['a:b'])))).toEqual(['ab'])
+  })
+
+  it('keeps the other pairs in step round a stray or repeated shot', () => {
+    expect(pairs(pairShots(photos('a6', 'b6', 'x1', 'c5', 'd5', 'e2', 'f2'), 'alternate'))).toEqual(['ab', 'x-', 'cd', 'ef'])
+    expect(pairs(pairShots(photos('a9f', 'b9f', 'c9b', 'd9f', 'e9b'), 'alternate'))).toEqual(['a-', 'bc', 'de'])
+  })
+
   it('says what is wrong with a pair', () => {
     const issues = pairShots(photos('a9', 'b8', 'c0', 'd3', 'e1'), 'alternate').map((s) => s.issue)
     expect(issues[0]).toMatch('9 fronts but 8 backs')
@@ -62,6 +84,7 @@ describe('guessShotOrder', () => {
     expect(guessShotOrder(photos('a9', 'b9', 'c4', 'd4'))).toBe('alternate')
     expect(guessShotOrder(photos('a9', 'b4', 'c9', 'd4'))).toBe('halves')
     expect(guessShotOrder(photos('a9', 'b9', 'c9', 'd9'))).toBe('alternate')
+    expect(guessShotOrder(photos('a9f', 'b9f', 'c9b', 'd9b'))).toBe('halves')
   })
 })
 

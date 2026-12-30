@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { buttonSecondary, panel } from '../../components/ui'
 import type { Outline } from '../../lib/cardFinder'
-import { turnedBetween, type BulkPhoto, type Sheet } from './bulkPhotos'
+import type { BulkPhoto, Sheet } from './bulkPhotos'
 import { cardSpots, swap } from './captureState'
 import { OutlineEditor } from './OutlineEditor'
 import { PairGrid } from './PairGrid'
@@ -12,6 +12,8 @@ type BulkSheetProps = {
   /** Number of its first card: counting carries on from the sheets before. */
   first: number
   order: number[]
+  /** Another way the backs could go, when it's a close call. */
+  otherOrder: number[] | null
   /** Part or all of it is in the inbox already, or on its way. */
   locked: boolean
   done: boolean
@@ -24,13 +26,13 @@ type BulkSheetProps = {
 }
 
 /** One layout of cards: front and back photo side by side, opening up to fix outlines and pairs. */
-export function BulkSheet({ sheet, first, order, locked, done, onOutlines, onOrder, onRemove, onSwap, onNoBack }: BulkSheetProps) {
+export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOutlines, onOrder, onRemove, onSwap, onNoBack }: BulkSheetProps) {
   const { front, back, issue } = sheet
   const [opened, setOpened] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
   const open = opened && !locked
   const cards = front.outlines.length
-  const turned = turnedBetween(sheet)
+  const filledIn = (front.filledIn ?? 0) + (back?.filledIn ?? 0)
 
   function tapBack(index: number) {
     if (selected === null) return setSelected(index)
@@ -77,9 +79,15 @@ export function BulkSheet({ sheet, first, order, locked, done, onOutlines, onOrd
           </span>
         )}
         {issue && <span className="text-sm text-amber-200">{issue}</span>}
-        {!issue && turned && (
+        {!issue && filledIn > 0 && !done && (
           <span className="text-sm text-amber-200">
-            One photo is sideways compared with the other. Open this and check that each back is with its front.
+            {filledIn === 1 ? 'One card was' : `${filledIn} cards were`} hard to see, so the outline comes from the other
+            photo. Check that it fits.
+          </span>
+        )}
+        {!issue && otherOrder && !locked && (
+          <span className="text-sm text-amber-200">
+            It’s not clear which way round the backs go. Open this and check that each back is with its front.
           </span>
         )}
       </button>
@@ -141,6 +149,11 @@ export function BulkSheet({ sheet, first, order, locked, done, onOutlines, onOrd
               <p className="text-sm text-ink-400">
                 If a back is with the wrong front, tap it, then tap the one to swap with.
               </p>
+              {otherOrder && (
+                <button type="button" onClick={() => onOrder(otherOrder)} className={`${buttonSecondary} self-start`}>
+                  Turn the backs the other way
+                </button>
+              )}
               <PairGrid
                 fronts={cardSpots([front])}
                 backs={cardSpots([back])}

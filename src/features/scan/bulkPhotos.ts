@@ -1,4 +1,5 @@
 import type { CapturedPhoto } from './captureState'
+import { backsAreSecond, matchBacks, type MatchPhoto, type PhotoLook, type Turn } from './photoMatch'
 
 /** Many photos picked at once: putting them in the order they were shot and pairing fronts with backs. */
 
@@ -8,6 +9,10 @@ export type BulkPhoto = CapturedPhoto & {
   takenAt: string | null
   /** Small copy for the list; `url` is a mid-size one for the outline editor. */
   thumbUrl: string
+  look: PhotoLook
+  shownTurned: Turn
+  /** Cards the finder missed, outlined from where they lie in the photo of the other side. */
+  filledIn?: number
 }
 
 type Shot = { name: string; takenAt: string | null }
@@ -41,11 +46,29 @@ export function shotKey({ name, takenAt }: Shot, size: number): string {
   return takenAt.includes('.') ? takenAt : `${takenAt}|${name}`
 }
 
+type Pairable = MatchPhoto & Pick<CapturedPhoto, 'id'>
+
+/** Leaving a photo without a partner, against pairing two that don't go together (see `mismatch`). */
+const UNPAIRED = 0.55
+
+/** How badly two photos go together as the front and back of one layout; 0 is no sign against it. */
+function mismatch(a: Pairable, b: Pairable): number {
+  if (a.outlines.length !== b.outlines.length) return 0.7
+  // Two photos of the same side: a retake, or a shot is missing.
+  const sameSide = a.look?.print && b.look?.print ? Math.max(0, 1 - Math.abs(backsAreSecond(a, b)) * 2) : 0
+  const few = Math.min(1, a.outlines.length / 4)
+  const misfit = matchBacks(a, b)?.misfit ?? 0
+  return 0.6 * sameSide * few + (misfit > 0.35 ? 0.4 : 0)
+}
+
+/** The first of two photos shows the backs. In doubt, fronts were shot first. */
+const backFirst = (a: Pairable, b: Pairable) => backsAreSecond(a, b) < -0.5
+
 /**
  * Pairs each front with its back. `alone` holds fronts that have no back photo; `swapped` the pairs (by key)
- * whose back was shot first.
+ * whose sides were told apart wrongly.
  */
-export function pairShots<P extends Pick<CapturedPhoto, 'id' | 'outlines'>>(
+export function pairShots<P extends Pairable>(
   photos: P[],
   shotOrder: ShotOrder,
   alone: ReadonlySet<string> = new Set(),
@@ -53,7 +76,7 @@ export function pairShots<P extends Pick<CapturedPhoto, 'id' | 'outlines'>>(
 ): Sheet<P>[] {
   const sheet = (first: P, second: P | null, backExpected: boolean): Sheet<P> => {
     const key = second ? `${first.id}:${second.id}` : first.id
-    const [front, back] = second && swapped.has(key) ? [second, first] : [first, second]
+    const [front, back] = second && backFirst(first, second) !== swapped.has(key) ? [second, first] : [first, second]
     return { key, front, back, issue: sheetIssue(front, back, backExpected) }
   }
   if (shotOrder === 'fronts') return photos.map((p) => sheet(p, null, false))
@@ -66,10 +89,20 @@ export function pairShots<P extends Pick<CapturedPhoto, 'id' | 'outlines'>>(
     return fronts.map((p) => (alone.has(p.id) ? sheet(p, null, false) : sheet(p, backs.shift() ?? null, true)))
   }
 
+  // Each photo goes with the next one, or stays alone: whatever makes the whole row fit best, so one stray shot
+  // doesn't put every pair after it out of step.
+  const cost: number[] = Array(photos.length + 2).fill(0)
+  const paired: boolean[] = []
+  for (let i = photos.length - 1; i >= 0; i--) {
+    const single = cost[i + 1] + (alone.has(photos[i].id) ? 0 : UNPAIRED)
+    const canPair = i + 1 < photos.length && !alone.has(photos[i].id) && !alone.has(photos[i + 1].id)
+    const pair = canPair ? cost[i + 2] + mismatch(photos[i], photos[i + 1]) : Infinity
+    paired[i] = pair <= single + 1e-9
+    cost[i] = Math.min(pair, single)
+  }
   const sheets: Sheet<P>[] = []
-  for (let i = 0; i < photos.length; i++) {
-    if (alone.has(photos[i].id)) sheets.push(sheet(photos[i], null, false))
-    else sheets.push(sheet(photos[i], photos[++i] ?? null, true))
+  for (let i = 0; i < photos.length; i += paired[i] ? 2 : 1) {
+    sheets.push(sheet(photos[i], paired[i] ? photos[i + 1] : null, !alone.has(photos[i].id)))
   }
   return sheets
 }
@@ -81,7 +114,7 @@ function sheetIssue(
 ): string | null {
   const fronts = front.outlines.length
   if (fronts === 0) return 'No cards found in the front photo. Tap each card to outline it.'
-  if (!back) return backExpected ? 'The back photo is missing.' : null
+  if (!back) return backExpected ? 'Its other side is missing.' : null
   const backs = back.outlines.length
   if (backs === fronts) return null
   return `${count(fronts, 'front')} but ${count(backs, 'back')}. Fix the outlines, or remove a photo that doesn’t belong.`
@@ -90,17 +123,13 @@ function sheetIssue(
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
- * Were the photos shot front, back, front, back, or all the fronts and then all the backs? Whichever makes more
- * pairs with the same number of cards; the first when it can't be told.
+ * Were the photos shot front, back, front, back, or all the fronts and then all the backs? Whichever makes the
+ * better pairs; the first when it can't be told.
  */
-export function guessShotOrder(photos: Pick<CapturedPhoto, 'id' | 'outlines'>[]): ShotOrder {
-  const fits = (order: ShotOrder) => pairShots(photos, order).filter((s) => !s.issue).length
-  return fits('halves') > fits('alternate') ? 'halves' : 'alternate'
-}
-
-/** The phone took one photo as upright and the other as sideways: the cards may then be counted in another order. */
-export function turnedBetween({ front, back }: { front: CapturedPhoto; back: CapturedPhoto | null }): boolean {
-  return back !== null && front.width > front.height !== back.width > back.height
+export function guessShotOrder(photos: Pairable[]): ShotOrder {
+  const cost = (order: ShotOrder) =>
+    pairShots(photos, order).reduce((sum, { front, back }) => sum + (back ? mismatch(front, back) : UNPAIRED), 0)
+  return cost('halves') < cost('alternate') - 1e-9 ? 'halves' : 'alternate'
 }
 
 const UPLOADED_KEY = 'sports-cards:bulk-uploaded'

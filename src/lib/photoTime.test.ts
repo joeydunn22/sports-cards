@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exifTakenAt } from './photoTime'
+import { exifFacts } from './photoTime'
 
 /** The start of a camera JPEG: a JFIF segment, then EXIF with the time taken. */
 function jpeg(taken: string, fraction: string | null, little: boolean): ArrayBuffer {
@@ -34,16 +34,32 @@ function jpeg(taken: string, fraction: string | null, little: boolean): ArrayBuf
   return view.buffer
 }
 
-describe('exifTakenAt', () => {
+const takenAt = (buffer: ArrayBuffer) => exifFacts(buffer).takenAt
+
+describe('exifFacts', () => {
   it.each([true, false])('reads the time and its fraction (little-endian: %s)', (little) => {
-    expect(exifTakenAt(jpeg('2026:12:30 10:14:57', '123', little))).toBe('2026:12:30 10:14:57.123')
-    expect(exifTakenAt(jpeg('2026:12:30 10:14:57', null, little))).toBe('2026:12:30 10:14:57')
+    expect(takenAt(jpeg('2026:12:30 10:14:57', '123', little))).toBe('2026:12:30 10:14:57.123')
+    expect(takenAt(jpeg('2026:12:30 10:14:57', null, little))).toBe('2026:12:30 10:14:57')
   })
 
   it('gives null when there is none, or it is cut short', () => {
-    expect(exifTakenAt(new ArrayBuffer(0))).toBeNull()
-    expect(exifTakenAt(new Uint8Array(100).buffer)).toBeNull()
-    expect(exifTakenAt(jpeg('0000:00:00 00:00:00', null, true))).toBeNull()
-    expect(exifTakenAt(jpeg('2026:12:30 10:14:57', null, true).slice(0, 80))).toBeNull()
+    expect(takenAt(new ArrayBuffer(0))).toBeNull()
+    expect(takenAt(new Uint8Array(100).buffer)).toBeNull()
+    expect(takenAt(jpeg('0000:00:00 00:00:00', null, true))).toBeNull()
+    expect(takenAt(jpeg('2026:12:30 10:14:57', null, true).slice(0, 80))).toBeNull()
+  })
+
+  it('reads which way up the photo is shown, also without a time', () => {
+    const view = new DataView(new ArrayBuffer(60))
+    view.setUint16(0, 0xffd8)
+    view.setUint16(2, 0xffe1)
+    view.setUint16(4, 40)
+    ;[...'Exif'].forEach((c, i) => view.setUint8(6 + i, c.charCodeAt(0)))
+    view.setUint16(12, 0x4d4d)
+    view.setUint32(16, 8)
+    view.setUint16(20, 1)
+    view.setUint16(22, 0x0112)
+    view.setUint16(30, 6)
+    expect(exifFacts(view.buffer)).toEqual({ takenAt: null, turned: 1 })
   })
 })

@@ -1,0 +1,408 @@
+import type { Pixels } from '../../lib/cardDetect'
+import { containsPoint, type Outline } from '../../lib/cardFinder'
+import { downscale, growQuad, outputSize, warpPerspective, type Point, type Quad } from '../../lib/photoEdit'
+
+/**
+ * Telling which back belongs to which front when the two photos of one layout were taken with the phone held
+ * differently. The cards stay where they lie when they're flipped, so the backs photo is laid over the fronts
+ * photo in each of the four quarter turns: the right one puts every card on a card lying the same way, and the
+ * table's own grain, seams or pattern on itself. That last part settles even a perfectly regular grid.
+ */
+
+/** What's remembered of a photo for comparing it with others, without keeping the photo itself open. */
+export type PhotoLook = {
+  /** The whole photo, tiny: for the table around the cards. */
+  small: Pixels
+  /** How much its cards look like print rather than pictures (see `printLevel`); null without cards. */
+  print: number | null
+}
+
+export type MatchPhoto = {
+  width: number
+  height: number
+  outlines: Outline[]
+  look?: PhotoLook
+  /** Quarter turns clockwise the phone asked for when showing the photo (its EXIF orientation). */
+  shownTurned?: Turn
+}
+
+/** Quarter turns clockwise that bring the backs photo round to the fronts photo. */
+export type Turn = 0 | 1 | 2 | 3
+export type BackMatch = {
+  /** `order[i]` is the back lying where front i lay. */
+  order: number[]
+  turn: Turn
+  /** The next best pairing, when another turn fits about as well: only a look at the cards can tell then. */
+  other: number[] | null
+  /** How far off the backs lie from the fronts, in card lengths. */
+  misfit: number
+}
+
+export const LOOK_MAX = 300
+const TURNS: Turn[] = [0, 1, 2, 3]
+/** Fits this close to the best one leave it open. */
+const CLOSE_CALL = 0.1
+/** Nobody walks round the table between the two photos: half a turn needs better evidence. */
+const HALF_TURN_COST = 0.3
+/**
+ * A phone held flat over a table often misjudges which way is up, so one photo is turned and the other isn't
+ * though it never moved. When the two were turned differently, that turn is the likely one.
+ */
+const PHONE_TURN_BONUS = 0.2
+
+type Fit = ReturnType<typeof overlay> & { turn: Turn; cost: number }
+
+function bestFits(front: MatchPhoto, back: MatchPhoto): Fit[] {
+  const phone = ((front.shownTurned ?? 0) - (back.shownTurned ?? 0) + 4) % 4
+  return TURNS.map((turn) => {
+    const fit = overlay(front, back, turn)
+    const table = front.look && back.look ? tableFit(front, back, turn, fit.place) : 0
+    const cost =
+      Math.min(1, fit.misfit) +
+      fit.crossed +
+      (turn === 2 ? HALF_TURN_COST : 0) -
+      (phone !== 0 && turn === phone ? PHONE_TURN_BONUS : 0) -
+      Math.max(0, table)
+    return { ...fit, turn, cost }
+  }).sort((a, b) => a.cost - b.cost)
+}
+
+/** Matches made before: the same two sets of outlines come by on every redraw. */
+const matches = new WeakMap<Outline[], WeakMap<Outline[], BackMatch>>()
+
+/** Pairs the cards of two photos showing the same number of them; null when the numbers differ. */
+export function matchBacks(front: MatchPhoto, back: MatchPhoto): BackMatch | null {
+  if (front.outlines.length !== back.outlines.length || front.outlines.length === 0) return null
+  const known = matches.get(front.outlines)?.get(back.outlines)
+  if (known) return known
+  const [best, ...others] = bestFits(front, back)
+  const rival = others.find((o) => o.cost <= best.cost + CLOSE_CALL && o.order.some((b, i) => b !== best.order[i]))
+  const match = { order: best.order, turn: best.turn, other: rival?.order ?? null, misfit: best.misfit }
+  if (!matches.has(front.outlines)) matches.set(front.outlines, new WeakMap())
+  matches.get(front.outlines)!.set(back.outlines, match)
+  return match
+}
+
+/** The rest of the cards must lie this well on each other before a missed one is filled in, in card lengths. */
+const FILL_MISFIT = 0.2
+
+/**
+ * One photo shows fewer cards than the other: where in it the missed ones should be, judging by the photo that
+ * has them. Null when the two don't look like the same layout.
+ */
+export function missedCards(a: MatchPhoto, b: MatchPhoto): { side: 'a' | 'b'; quads: Quad[] } | null {
+  const [fewer, more, side] = a.outlines.length < b.outlines.length ? [a, b, 'a' as const] : [b, a, 'b' as const]
+  const found = fewer.outlines.length
+  const missing = more.outlines.length - found
+  if (missing === 0 || found < 2 || missing > found) return null
+  const [fit] = bestFits(fewer, more)
+  if (fit.misfit > FILL_MISFIT || fit.crossed > 0.2 || fit.order.includes(-1)) return null
+  const quads = more.outlines
+    .filter((_, i) => !fit.order.includes(i))
+    .map(({ quad }) =>
+      quad.map((p) => {
+        const turned = turnPoint({ x: p.x * more.width, y: p.y * more.height }, fit.turn, more.width, more.height)
+        const at = place(fit.place, turned)
+        return { x: at.x / fewer.width, y: at.y / fewer.height }
+      }),
+    )
+  // Off the edge: that photo cut the card off, and a new one is needed.
+  if (quads.some((q) => q.some((p) => p.x < -0.02 || p.y < -0.02 || p.x > 1.02 || p.y > 1.02))) return null
+  return { side, quads: quads.map((q) => upright(q, fewer)) }
+}
+
+/** The corners from the top left on, clockwise, as every outline has them. */
+function upright(quad: Point[], { width, height }: MatchPhoto): Quad {
+  const at = quad.map((p) => p.x * width + p.y * height)
+  const first = at.indexOf(Math.min(...at))
+  const clamp = (v: number) => Math.min(1, Math.max(0, v))
+  return [0, 1, 2, 3].map((i) => quad[(first + i) % 4]).map((p) => ({ x: clamp(p.x), y: clamp(p.y) })) as Quad
+}
+
+type Lying = Point & { long: number; angle: number }
+/** Moves a point of the turned backs photo onto the fronts photo: turn, scale and shift. */
+export type Placement = { a: number; b: number; x: number; y: number }
+
+const place = ({ a, b, x, y }: Placement, p: Point): Point => ({ x: a * p.x - b * p.y + x, y: b * p.x + a * p.y + y })
+
+function turnPoint({ x, y }: Point, turn: Turn, width: number, height: number): Point {
+  if (turn === 1) return { x: height - y, y: x }
+  if (turn === 2) return { x: width - x, y: height - y }
+  if (turn === 3) return { x: y, y: width - x }
+  return { x, y }
+}
+
+/** Where each card lies and which way its long side points, in photo pixels. */
+function lying({ outlines, width, height }: MatchPhoto, turn: Turn): Lying[] {
+  return outlines.map(({ quad }) => {
+    const q = quad.map((p) => turnPoint({ x: p.x * width, y: p.y * height }, turn, width, height))
+    const sideA = { x: q[1].x - q[0].x + q[2].x - q[3].x, y: q[1].y - q[0].y + q[2].y - q[3].y }
+    const sideB = { x: q[3].x - q[0].x + q[2].x - q[1].x, y: q[3].y - q[0].y + q[2].y - q[1].y }
+    const long = Math.hypot(sideA.x, sideA.y) > Math.hypot(sideB.x, sideB.y) ? sideA : sideB
+    return {
+      x: q.reduce((s, p) => s + p.x, 0) / 4,
+      y: q.reduce((s, p) => s + p.y, 0) / 4,
+      long: Math.hypot(long.x, long.y) / 2,
+      angle: Math.atan2(long.y, long.x),
+    }
+  })
+}
+
+const mean = (values: number[]) => values.reduce((s, v) => s + v, 0) / values.length
+const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]
+
+/** A back further than this from a front (in card lengths) isn't lying in its place. */
+const IN_PLACE = 0.5
+
+/** Lays the backs photo, turned, over the fronts photo. `order` has -1 for a front with no back in its place. */
+function overlay(front: MatchPhoto, back: MatchPhoto, turn: Turn) {
+  const fronts = lying(front, 0)
+  const backs = lying(back, turn)
+  const size = median(fronts.map((f) => f.long))
+  const scale = size / median(backs.map((b) => b.long))
+  const same = fronts.length === backs.length
+  const shift = (to: Point, from: Point): Placement => ({ a: scale, b: 0, x: to.x - scale * from.x, y: to.y - scale * from.y })
+  const orderAt = (at: Placement) => {
+    const order = assign(fronts, backs.map((b) => place(at, b)))
+    return same ? order : order.map((b, i) => (b >= 0 && distance(fronts[i], place(at, backs[b])) < IN_PLACE * size ? b : -1))
+  }
+  // With a card missing, the middles of the two photos' cards don't meet: try laying each card on each instead.
+  const starts = same ? [shift(middleOf(fronts), middleOf(backs))] : fronts.flatMap((f) => backs.map((b) => shift(f, b)))
+  let at = starts[0]
+  let order: number[] = []
+  let fewest = Infinity
+  for (const start of starts) {
+    const tried = orderAt(start)
+    const off = tried.reduce((s, b, i) => s + (b < 0 ? 1 : distance(fronts[i], place(start, backs[b])) / size), 0)
+    if (off < fewest) [at, order, fewest] = [start, tried, off]
+  }
+  const paired = () => fronts.flatMap((f, i) => (order[i] < 0 ? [] : [{ f, b: backs[order[i]] }]))
+  for (let round = 0; round < 5 && paired().length > 1; round++) {
+    at = bestPlacement(paired().map((p) => p.f), paired().map((p) => p.b))
+    const next = orderAt(at)
+    if (next.every((b, i) => b === order[i])) break
+    order = next
+  }
+  const pairs = paired()
+  if (pairs.length === 0) return { order, place: at, misfit: 1, crossed: 1 }
+  const misfit = Math.sqrt(mean(pairs.map(({ f, b }) => distance(f, place(at, b)) ** 2))) / size
+  // A card lying across where its back lies along can't be the same card.
+  const tilt = Math.atan2(at.b, at.a)
+  const crossed = mean(pairs.map(({ f, b }) => Math.sin(f.angle - b.angle - tilt) ** 2))
+  return { order, place: at, misfit, crossed }
+}
+
+const middleOf = (points: Point[]): Point => ({ x: mean(points.map((p) => p.x)), y: mean(points.map((p) => p.y)) })
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+
+/** One back for every front, nearest first, then swapped while that brings them closer. */
+function assign(fronts: Point[], backs: Point[]): number[] {
+  const pairs = fronts.flatMap((f, i) => backs.map((b, j) => ({ i, j, d: distance(f, b) }))).sort((a, b) => a.d - b.d)
+  const order: number[] = Array(fronts.length).fill(-1)
+  const used = new Set<number>()
+  for (const { i, j } of pairs) {
+    if (order[i] !== -1 || used.has(j)) continue
+    order[i] = j
+    used.add(j)
+  }
+  const cost = (i: number, j: number) => (j < 0 ? 0 : distance(fronts[i], backs[j]) ** 2)
+  for (let swapped = true, rounds = 0; swapped && rounds < 20; rounds++) {
+    swapped = false
+    for (let i = 0; i < order.length; i++) {
+      for (let k = i + 1; k < order.length; k++) {
+        if (cost(i, order[k]) + cost(k, order[i]) < cost(i, order[i]) + cost(k, order[k]) - 1e-6) {
+          ;[order[i], order[k]] = [order[k], order[i]]
+          swapped = true
+        }
+      }
+    }
+  }
+  return order
+}
+
+/** Least-squares turn, scale and shift taking `from` onto `to`. */
+export function bestPlacement(to: Point[], from: Point[]): Placement {
+  const ct = middleOf(to)
+  const cf = middleOf(from)
+  let a = 0
+  let b = 0
+  let n = 0
+  to.forEach((t, i) => {
+    const u = { x: from[i].x - cf.x, y: from[i].y - cf.y }
+    const v = { x: t.x - ct.x, y: t.y - ct.y }
+    a += u.x * v.x + u.y * v.y
+    b += u.x * v.y - u.y * v.x
+    n += u.x * u.x + u.y * u.y
+  })
+  if (n === 0) return { a: 1, b: 0, x: ct.x - cf.x, y: ct.y - cf.y }
+  a /= n
+  b /= n
+  return { a, b, x: ct.x - (a * cf.x - b * cf.y), y: ct.y - (b * cf.x + a * cf.y) }
+}
+
+/** The table between the cards, with the lighting taken out: what's left is grain, seams, pattern and stains. */
+type Table = { width: number; height: number; values: Float32Array; bare: Uint8Array }
+const tables = new WeakMap<Outline[], Table>()
+
+function tableOf({ look, outlines }: MatchPhoto): Table {
+  const known = tables.get(outlines)
+  if (known) return known
+  const { width, height, data } = look!.small
+  const gray = new Float32Array(width * height)
+  for (let i = 0; i < gray.length; i++) gray[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3
+  // Cards (and the holder's rim and shadow) out: they'd bleed into the blur, so they count for nothing in it.
+  const bare = new Uint8Array(width * height).fill(1)
+  for (const { holder } of outlines) {
+    const quad = growQuad(holder, 0.09)
+    const xs = quad.map((p) => p.x * width)
+    const ys = quad.map((p) => p.y * height)
+    for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < Math.min(height, Math.max(...ys)); y++) {
+      for (let x = Math.max(0, Math.floor(Math.min(...xs))); x < Math.min(width, Math.max(...xs)); x++) {
+        if (containsPoint(quad, { x: (x + 0.5) / width, y: (y + 0.5) / height })) bare[y * width + x] = 0
+      }
+    }
+  }
+  const long = Math.max(width, height)
+  const fine = blurBare(gray, bare, width, height, Math.max(1, Math.round(long * 0.007)))
+  const broad = blurBare(gray, bare, width, height, Math.round(long * 0.06))
+  const table = { width, height, bare, values: fine.map((v, i) => v - broad[i]) }
+  tables.set(outlines, table)
+  return table
+}
+
+/** Box blur over the marked pixels only. */
+function blurBare(values: Float32Array, marked: Uint8Array, width: number, height: number, radius: number): Float32Array {
+  const sums = new Float64Array((width + 1) * (height + 1))
+  const counts = new Float64Array((width + 1) * (height + 1))
+  for (let y = 0; y < height; y++) {
+    let row = 0
+    let n = 0
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      if (marked[i]) {
+        row += values[i]
+        n++
+      }
+      const o = (y + 1) * (width + 1) + x + 1
+      sums[o] = sums[o - width - 1] + row
+      counts[o] = counts[o - width - 1] + n
+    }
+  }
+  const out = new Float32Array(width * height)
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - radius) * (width + 1)
+    const y1 = Math.min(height, y + radius + 1) * (width + 1)
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - radius)
+      const x1 = Math.min(width, x + radius + 1)
+      const n = counts[y1 + x1] - counts[y0 + x1] - counts[y1 + x0] + counts[y0 + x0]
+      if (n) out[y * width + x] = (sums[y1 + x1] - sums[y0 + x1] - sums[y1 + x0] + sums[y0 + x0]) / n
+    }
+  }
+  return out
+}
+
+/** Bumped cards and a tilted phone put the overlay a little off: tried this many steps each way. */
+const NUDGES = [-4, -3, -2, -1, 0, 1, 2, 3, 4]
+const MIN_SAMPLES = 300
+
+/** How alike the table looks in both photos once the backs photo is laid over the fronts photo: 1 is the same, 0 unrelated. */
+export function tableFit(front: MatchPhoto, back: MatchPhoto, turn: Turn, at: Placement): number {
+  const f = tableOf(front)
+  const b = tableOf(back)
+  const toFront = f.width / front.width
+  const fromBack = back.width / b.width
+  const spots: { x: number; y: number; value: number }[] = []
+  for (let y = 0; y < b.height; y += 2) {
+    for (let x = 0; x < b.width; x += 2) {
+      if (!b.bare[y * b.width + x]) continue
+      const turned = turnPoint({ x: (x + 0.5) * fromBack, y: (y + 0.5) * fromBack }, turn, back.width, back.height)
+      const p = place(at, turned)
+      spots.push({ x: p.x * toFront, y: p.y * toFront, value: b.values[y * b.width + x] })
+    }
+  }
+  const step = Math.max(f.width, f.height) * 0.005
+  let best = 0
+  for (const dy of NUDGES) {
+    for (const dx of NUDGES) {
+      let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0
+      for (const s of spots) {
+        const x = Math.floor(s.x + dx * step)
+        const y = Math.floor(s.y + dy * step)
+        if (x < 0 || y < 0 || x >= f.width || y >= f.height || !f.bare[y * f.width + x]) continue
+        const v = f.values[y * f.width + x]
+        n++
+        sa += v
+        sb += s.value
+        saa += v * v
+        sbb += s.value * s.value
+        sab += v * s.value
+      }
+      if (n < MIN_SAMPLES) continue
+      const spread = Math.sqrt((saa - (sa * sa) / n) * (sbb - (sb * sb) / n))
+      if (spread > 0) best = Math.max(best, (sab - (sa * sb) / n) / spread)
+    }
+  }
+  return best
+}
+
+const CARD_EDGE = 160
+
+/**
+ * How much the cards in a photo look like print: backs are mostly small text and tables on plain stock, fronts
+ * mostly a picture. The fine detail of a card against its broad light and dark areas, for the middle card.
+ */
+export function printLevel(pixels: Pixels, outlines: Outline[]): number | null {
+  if (outlines.length === 0) return null
+  return median(outlines.map(({ quad }) => cardPrint(cutCard(pixels, quad))))
+}
+
+function cutCard(pixels: Pixels, quad: Quad): Pixels {
+  const inner = growQuad(quad, -0.04)
+  // Averaged down from twice the size, so fine print turns gray instead of speckled.
+  const { width, height } = outputSize(inner, pixels.width, pixels.height, 1e6)
+  const scale = CARD_EDGE / Math.max(width, height)
+  const w = Math.max(8, Math.round(width * scale))
+  const h = Math.max(8, Math.round(height * scale))
+  const big = warpPerspective(pixels, inner, w * 2, h * 2)
+  const data = new Uint8ClampedArray(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      for (let c = 0; c < 4; c++) {
+        const at = (dx: number, dy: number) => big.data[((y * 2 + dy) * w * 2 + x * 2 + dx) * 4 + c]
+        data[(y * w + x) * 4 + c] = (at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4
+      }
+    }
+  }
+  return { width: w, height: h, data }
+}
+
+function cardPrint({ width, height, data }: Pixels): number {
+  const all = new Uint8Array(width * height).fill(1)
+  const gray = new Float32Array(width * height)
+  for (let i = 0; i < gray.length; i++) gray[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3
+  const near = blurBare(gray, all, width, height, 2)
+  const broad = blurBare(gray, all, width, height, 8)
+  let fine = 0
+  for (let i = 0; i < gray.length; i++) fine += Math.abs(gray[i] - near[i])
+  const middle = mean([...broad])
+  const areas = Math.sqrt(mean([...broad].map((v) => (v - middle) ** 2)))
+  return fine / gray.length / Math.max(areas, 2)
+}
+
+/**
+ * Which of two photos of the same cards shows the backs: above 0 the second, below 0 the first. At 1 or more
+ * (either way) it's clear; one card says less than a tableful.
+ */
+export function backsAreSecond(first: MatchPhoto, second: MatchPhoto): number {
+  const a = first.look?.print
+  const b = second.look?.print
+  if (!a || !b) return 0
+  const cards = Math.min(first.outlines.length, second.outlines.length)
+  return (Math.log(b / a) / 0.22) * Math.min(1, cards / 4)
+}
+
+/** The tiny copy and print level of a photo just opened. */
+export function photoLook(pixels: Pixels, outlines: Outline[]): PhotoLook {
+  return { small: downscale(pixels, LOOK_MAX), print: printLevel(pixels, outlines) }
+}

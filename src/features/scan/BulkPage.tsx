@@ -5,8 +5,8 @@ import { ToggleChip } from '../../components/ToggleChip'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
 import { useCreateScans, useReadScans } from '../../hooks/useScans'
 import { useWakeLock } from '../../hooks/useWakeLock'
-import { findCards, loadImage, releaseImage, shrinkPhoto } from '../../lib/photos'
-import { photoTakenAt } from '../../lib/photoTime'
+import { findCards, imagePixels, loadImage, releaseImage, shrinkPhoto } from '../../lib/photos'
+import { photoFacts, type PhotoFacts } from '../../lib/photoTime'
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
 import { getAiModel } from './aiModel'
@@ -19,10 +19,13 @@ import {
   sortShots,
   uploadedShots,
   type BulkPhoto,
+  type Sheet,
   type ShotOrder,
 } from './bulkPhotos'
 import { cardSpots, initialOrder } from './captureState'
 import { cropAll } from './cropCards'
+import { fillInMissed } from './fillIn'
+import { matchBacks, photoLook } from './photoMatch'
 import { ActionBar, Shell } from './ScanShell'
 import { lastStackSport, rememberStackSport, stackToSave, type Stack } from './stack'
 import { StackPicker } from './StackPicker'
@@ -30,6 +33,8 @@ import { StackPicker } from './StackPicker'
 /** Enough detail to check outlines and find a tapped card. */
 const PREVIEW_MAX_EDGE = 1200
 const THUMB_MAX_EDGE = 480
+/** Enough detail to tell the small print of a back from a picture. */
+const LOOK_FROM = 1600
 
 const SHOT_ORDERS: { id: ShotOrder; label: string }[] = [
   { id: 'alternate', label: 'Front, back, front, back' },
@@ -39,7 +44,7 @@ const SHOT_ORDERS: { id: ShotOrder; label: string }[] = [
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-type Picked = { file: File; name: string; takenAt: string | null }
+type Picked = PhotoFacts & { file: File; name: string }
 
 /**
  * A whole session's photos picked from the library at once: put in the order they were shot, paired front with
@@ -115,7 +120,7 @@ export function BulkPage() {
     const fresh: Picked[] = []
     const repeated: File[] = []
     for (const file of files) {
-      const shot = { file, name: file.name, takenAt: await photoTakenAt(file) }
+      const shot = { file, name: file.name, ...(await photoFacts(file)) }
       const key = shotKey(shot, file.size)
       if (seen.has(key)) continue
       seen.add(key)
@@ -134,8 +139,11 @@ export function BulkPage() {
         failed++
       }
     }
-    const all = [...picked, ...added]
-    if (!orderChosen) setShotOrder(guessShotOrder(sortShots(all).photos))
+    const { photos } = sortShots([...picked, ...added])
+    const guess = orderChosen ? shotOrder : guessShotOrder(photos)
+    const all = await fillInMissed(photos, pairShots(photos, guess, alone, swapped))
+    if (left.current) return
+    setShotOrder(guess)
     setPicked(all)
     setUnreadable(failed)
     if (repeated.length) setRepeats((old) => [...old, ...repeated])
@@ -147,8 +155,19 @@ export function BulkPage() {
     setStack(next)
   }
 
-  const orderOf = (key: string, cards: number) =>
-    backOrders[key]?.length === cards ? backOrders[key] : initialOrder(cards)
+  /** As set by hand, else by where the cards lie. */
+  function orderOf({ key, front, back }: Sheet<BulkPhoto>) {
+    const cards = front.outlines.length
+    if (backOrders[key]?.length === cards) return backOrders[key]
+    return (back && matchBacks(front, back)?.order) ?? initialOrder(cards)
+  }
+
+  /** The other way the backs could go, for a pair that's a close call. */
+  function otherOrderOf(sheet: Sheet<BulkPhoto>) {
+    const match = sheet.back && matchBacks(sheet.front, sheet.back)
+    if (!match?.other) return null
+    return orderOf(sheet).every((b, i) => b === match.other![i]) ? match.order : match.other
+  }
 
   function toggleSwap(key: string) {
     const next = new Set(swapped)
@@ -161,11 +180,12 @@ export function BulkPage() {
     setPhase('uploading')
     setError(null)
     try {
-      for (const { key, front, back } of sheets) {
+      for (const sheet of sheets) {
+        const { key, front, back } = sheet
         const fronts = cardSpots([front])
         const start = uploaded[key] ?? 0
         if (start >= fronts.length) continue
-        const items = await cropAll(fronts, back ? cardSpots([back]) : [], orderOf(key, fronts.length), () => {})
+        const items = await cropAll(fronts, back ? cardSpots([back]) : [], orderOf(sheet), () => {})
         if (left.current) return
         await createScans.mutateAsync({
           items: items.slice(start),
@@ -256,7 +276,7 @@ export function BulkPage() {
           <p className="font-semibold">Pick all of one stack’s photos at once</p>
           <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm text-ink-300">
             <li>Take them with your normal camera: the fronts, then flip each card over where it lies and take the backs.</li>
-            <li>Pick them in any order. They’re sorted by the time each was taken.</li>
+            <li>Pick them in any order. They’re sorted by the time each was taken, and it doesn’t matter which way you held the phone.</li>
             <li>Stacks of different sports: upload one stack at a time, or choose Mixed.</li>
           </ul>
         </section>
@@ -337,7 +357,8 @@ export function BulkPage() {
                 key={sheet.key}
                 sheet={sheet}
                 first={first}
-                order={orderOf(sheet.key, cards)}
+                order={orderOf(sheet)}
+                otherOrder={otherOrderOf(sheet)}
                 locked={started}
                 done={cards > 0 && uploaded[sheet.key] === cards}
                 onOutlines={(id, outlines) => setPicked((old) => old.map((p) => (p.id === id ? { ...p, outlines } : p)))}
@@ -380,10 +401,11 @@ export function BulkPage() {
 }
 
 /** Opens a photo once: finds its cards and keeps small copies to show. The file itself is read again for cutting. */
-async function openPhoto({ file, name, takenAt }: Picked, makeUrl: (blob: Blob) => string): Promise<BulkPhoto> {
+async function openPhoto({ file, name, takenAt, turned }: Picked, makeUrl: (blob: Blob) => string): Promise<BulkPhoto> {
   const img = await loadImage(file)
   try {
     const outlines = await findCards(img)
+    const look = photoLook(imagePixels(img, LOOK_FROM), outlines)
     const preview = await shrinkPhoto(img, PREVIEW_MAX_EDGE)
     const thumb = await shrinkPhoto(img, THUMB_MAX_EDGE)
     return {
@@ -396,6 +418,8 @@ async function openPhoto({ file, name, takenAt }: Picked, makeUrl: (blob: Blob) 
       width: img.naturalWidth,
       height: img.naturalHeight,
       outlines,
+      look,
+      shownTurned: turned,
     }
   } finally {
     releaseImage(img)

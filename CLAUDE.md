@@ -63,7 +63,7 @@ src/
     import-export/ cardCsv.ts (CSV <-> cards, validation), ImportExportPage.tsx (sections shown on More)
     scan/          captureState.ts (photos -> card spots, pairing), extraction.ts (AI reading + lookup -> form, cost, inbox sections),
                    scanDefaults.ts (reviewValues()), aiModel.ts, rapidReview.ts (quickSaveBlocker()), accuracy.ts (AI reading vs what I saved), CapturePage, PhotoStep, OutlineEditor,
-                   CropPreview, PairGrid, BulkPage + BulkSheet (many library photos at once, /scan/bulk; bulkPhotos.ts sorts and pairs them), ScanPage (inbox), ReviewScanPage, RapidReviewPage (the ready-card deck, /scan/review)
+                   CropPreview, PairGrid, BulkPage + BulkSheet (many library photos at once, /scan/bulk; bulkPhotos.ts sorts and pairs photos, photoMatch.ts pairs the cards in them, fillIn.ts outlines missed ones), ScanPage (inbox), ReviewScanPage, RapidReviewPage (the ready-card deck, /scan/review)
     sets/          SetsPage (the card database by set: get sets ready, import parallels), SetDetailPage (fix entries,
                    pick a set's Cardpedia page), setIndex.ts (grouping, set keys, set lines, parallels CSV),
                    useSetHelp (the form's per-set parallels + checklist, free Cardpedia lookup), useParallelLookup
@@ -287,6 +287,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 
 - **Bulk photo upload (built 2026-12-30, my request; not yet tried on my phone):** Scan → "Upload many photos at once" (`/scan/bulk`). I shoot with the normal camera app and pick everything afterwards.
   - Photos are sorted by the time inside each one (`photoTime.ts`), then paired: front, back, front, back, or all fronts then all backs (guessed from the card counts, can be switched), or fronts only. A pair with different counts has to be fixed before uploading; a stray photo is removed and the rest pair up again.
+  - **Pairing whichever way the phone was held (2026-12-30, my request after two of my pairs came in a quarter turn apart):** a phone held flat misjudges which way is up, so one photo of a pair may be shown sideways. `matchBacks()` lays the backs photo over the fronts in all four turns and takes the one where the cards, the table's grain and the phone's own turn agree; a close call says so and offers the other way. The photo with small print is taken as the backs (`backsAreSecond()`), whichever was shot first, a stray shot stays on its own, and a card missed in one photo is outlined from the other. Tested on my 8 photos (33 cards): all pairs right. The older Scan → Photograph cards flow still pairs by order only.
   - One photo is open at a time and each pair is uploaded before the next is cut, so an iPhone doesn't run out of memory. A failed upload carries on where it stopped. Photos of finished pairs are remembered on the device and left out when picked again.
   - One sport per upload (or Mixed).
 
