@@ -58,6 +58,12 @@ export function isGlarePhoto(path: string): boolean {
   return /-glare\.\w+$/.test(path)
 }
 
+/**
+ * When backs started being saved the right way up. Photos from before come round on the touch-up page to be turned.
+ * Not much later than the release, or cards checked since would come up again.
+ */
+export const UPRIGHT_SINCE = Date.parse('2026-12-30T19:27:00Z')
+
 /** A card's photos have all been touched up already: it can skip the touch-up page. */
 export function photosDone(front: string | null, back: string | null): boolean {
   return Boolean(front || back) && [front, back].every((p) => !p || isAutoPhoto(p))
@@ -129,11 +135,13 @@ export type CardCrop = PhotoMarks & { photo: EncodedImage; thumb: EncodedImage }
 
 /**
  * Cuts one card out of the full-resolution photo along its outline, flattened upright so no background is left,
- * and fixes the lighting. Makes the stored photo plus a thumbnail.
+ * and fixes the lighting. Makes the stored photo plus a thumbnail. `turn`: quarter turns clockwise to put it upright.
  */
-export async function cropCard(img: HTMLImageElement, { quad }: Pick<Outline, 'quad'>): Promise<CardCrop> {
+export async function cropCard(img: HTMLImageElement, { quad }: Pick<Outline, 'quad'>, turn = 0): Promise<CardCrop> {
   const box = padBox(quadBox(quad), STRAIGHTEN_MARGIN)
-  const outline = quad.map((p) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })) as Quad
+  // Starting from another corner turns the flattened card.
+  const corners = quad.map((_, i) => quad[(i - turn + 4) % 4])
+  const outline = corners.map((p) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })) as Quad
   const card = cut(img, box, STRAIGHTEN_MAX_EDGE)
   const cardPixels = canvasPixels(card)
   releaseCanvas(card)
@@ -147,12 +155,23 @@ export async function cropCard(img: HTMLImageElement, { quad }: Pick<Outline, 'q
   return crop
 }
 
-/** One card straight from the photo for the AI, with all of its holder (a slab's label): no straightening or color changes. */
-export async function cropRaw(img: HTMLImageElement, { quad, holder }: Outline): Promise<EncodedImage> {
-  const card = cut(img, padBox(quadBox([...quad, ...holder]), RAW_MARGIN), RAW_MAX_EDGE)
+/** One card straight from the photo for the AI, with all of its holder (a slab's label): no straightening or color changes, only turned upright. */
+export async function cropRaw(img: HTMLImageElement, { quad, holder }: Outline, turn = 0): Promise<EncodedImage> {
+  const card = turned(cut(img, padBox(quadBox([...quad, ...holder]), RAW_MARGIN), RAW_MAX_EDGE), turn)
   const raw = await encode(card, 0.9)
   releaseCanvas(card)
   return raw
+}
+
+/** The canvas a number of quarter turns clockwise. */
+function turned(c: HTMLCanvasElement, turn: number): HTMLCanvasElement {
+  if (turn % 4 === 0) return c
+  const out = turn % 2 ? canvas(c.height, c.width) : canvas(c.width, c.height)
+  out.ctx.translate(out.canvas.width / 2, out.canvas.height / 2)
+  out.ctx.rotate((turn * Math.PI) / 2)
+  out.ctx.drawImage(c, -c.width / 2, -c.height / 2)
+  releaseCanvas(c)
+  return out.canvas
 }
 
 /** A smaller copy of a whole photo, so a screen with dozens of them doesn't hold them all at full size. */

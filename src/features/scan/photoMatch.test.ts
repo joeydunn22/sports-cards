@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Pixels } from '../../lib/cardDetect'
 import { orderOutlines, type Outline } from '../../lib/cardFinder'
 import type { Quad } from '../../lib/photoEdit'
-import { backsAreSecond, matchBacks, missedCards, printLevel, type MatchPhoto } from './photoMatch'
+import { backsAreSecond, matchBacks, missedCards, printLevel, printLines, uprightTurns, wholeSlabs, type MatchPhoto } from './photoMatch'
 
 type Spot = { x: number; y: number }
 /** A photo 400 wide and 300 high with upright cards 50 × 70 at these middles. */
@@ -126,5 +126,76 @@ describe('telling fronts from backs', () => {
     expect(backsAreSecond(photo(picture, 9), photo(print, 9))).toBeGreaterThan(1)
     expect(backsAreSecond(photo(print, 9), photo(picture, 9))).toBeLessThan(-1)
     expect(backsAreSecond(photo(null, 9), photo(print, 9))).toBe(0)
+  })
+})
+
+describe('uprightTurns', () => {
+  const run = (photo: MatchPhoto, runs: number[]): MatchPhoto => ({
+    ...photo,
+    look: {
+      small: { width: 1, height: 1, data: new Uint8ClampedArray(4) },
+      print: null,
+      lines: photo.outlines.map(({ quad }, i) => ({ at: { x: (quad[0].x + quad[2].x) / 2, y: (quad[0].y + quad[2].y) / 2 }, run: runs[i] })),
+    },
+  })
+  const spots = [{ x: 80, y: 80 }, { x: 200, y: 90 }, { x: 90, y: 220 }]
+
+  it('turns a back printed across so its top, on the right, comes up', () => {
+    const backs = run(layout(spots), [-0.8, 0.6, 0])
+    expect(uprightTurns({ ...layout(spots), look: backs.look }, backs, [0, 1, 2])).toEqual({ front: [0, 0, 0], back: [3, 0, 0] })
+  })
+
+  it('leaves readable backs alone in a photo that shows them lying down, and turns the rest', () => {
+    const { photo, from } = turnedLeft(layout(spots))
+    const backs = run(photo, from.map((i) => [0.8, -0.6, 0][i]))
+    const { order } = matchBacks(layout(spots), backs)!
+    const { front, back } = uprightTurns(layout(spots), backs, order)
+    expect(front).toEqual([0, 0, 0])
+    expect(back.map((t, b) => [from[b], t]).sort()).toEqual([[0, 0], [1, 1], [2, 1]])
+  })
+
+  it('turns the fronts when theirs is the sideways photo', () => {
+    const { photo } = turnedLeft(layout(spots))
+    const backs = run(layout(spots), [0.5, 0.5, 0.5])
+    const { front, back } = uprightTurns(photo, backs, matchBacks(photo, backs)!.order)
+    expect(front).toEqual([1, 1, 1])
+    expect(back).toEqual([0, 0, 0])
+  })
+
+  it('reads which way print runs', () => {
+    const lines = (across: boolean): Pixels => {
+      const data = new Uint8ClampedArray(120 * 160 * 4)
+      for (let i = 0; i < 120 * 160; i++) {
+        const [x, y] = [i % 120, Math.floor(i / 120)]
+        const [along, over] = across ? [x, y] : [y, x]
+        data.fill(over % 6 < 2 && (Math.sin(along * 12.9 + Math.floor(over / 6) * 78.2) + 1) % 1 < 0.6 ? 40 : 235, i * 4, i * 4 + 3)
+      }
+      return { width: 120, height: 160, data }
+    }
+    const whole = [card({ x: 60, y: 80 }, 120, 160, 120, 160)]
+    expect(printLines(lines(true), whole)[0].run).toBeGreaterThan(0.2)
+    expect(printLines(lines(false), whole)[0].run).toBeLessThan(-0.2)
+  })
+})
+
+describe('wholeSlabs', () => {
+  const slab = (s: Spot, cutTo = 0): Outline => {
+    const holder = card(s, 60, 100, 400, 300).quad
+    const inner = holder.map((p, i) => (i < 2 ? { x: p.x, y: p.y + cutTo / 300 } : p)) as Quad
+    return { quad: card({ x: s.x, y: s.y + 12 }, 48, 66, 400, 300).quad, holder: inner }
+  }
+  const spots = [{ x: 80, y: 80 }, { x: 200, y: 80 }, { x: 320, y: 80 }]
+  const photo = (outlines: Outline[]): MatchPhoto => ({ width: 400, height: 300, outlines })
+
+  it('keeps the label on both sides, also where one outline lost it', () => {
+    const fixed = wholeSlabs(photo(spots.map((s) => slab(s))), photo([slab(spots[0]), slab(spots[1], 14), slab(spots[2])]))!
+    expect(fixed.front[1].quad).toEqual(slab(spots[1]).holder)
+    const top = fixed.back[1].quad[0].y * 300
+    expect(top).toBeGreaterThan(25)
+    expect(top).toBeLessThan(35)
+  })
+
+  it('leaves toploaders alone', () => {
+    expect(wholeSlabs(layout(GRID), layout(GRID))).toBeNull()
   })
 })

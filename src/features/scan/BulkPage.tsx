@@ -23,9 +23,9 @@ import {
 } from './bulkPhotos'
 import { cardSpots, initialOrder } from './captureState'
 import { cropAll } from './cropCards'
-import { fillInMissed } from './fillIn'
+import { checkOutlines } from './fillIn'
 import { openPhoto, type Picked } from './openPhoto'
-import { matchBacks } from './photoMatch'
+import { matchBacks, uprightTurns } from './photoMatch'
 import { ActionBar, Shell } from './ScanShell'
 import { lastStackSport, rememberStackSport, stackToSave, type Stack } from './stack'
 import { StackPicker } from './StackPicker'
@@ -56,6 +56,8 @@ export function BulkPage() {
   const [alone, setAlone] = useState<ReadonlySet<string>>(new Set())
   const [swapped, setSwapped] = useState<ReadonlySet<string>>(new Set())
   const [backOrders, setBackOrders] = useState<Record<string, number[]>>({})
+  /** Quarter turns added by hand to the backs of a pair. */
+  const [handTurns, setHandTurns] = useState<Record<string, number[]>>({})
   const [finding, setFinding] = useState<{ done: number; total: number } | null>(null)
   const [unreadable, setUnreadable] = useState(0)
   /** Picked again after an earlier upload: left out unless asked for. */
@@ -135,7 +137,7 @@ export function BulkPage() {
     }
     const { photos } = sortShots([...picked, ...added])
     const guess = orderChosen ? shotOrder : guessShotOrder(photos)
-    const all = await fillInMissed(photos, pairShots(photos, guess, alone, swapped))
+    const all = await checkOutlines(photos, pairShots(photos, guess, alone, swapped))
     if (left.current) return
     setShotOrder(guess)
     setPicked(all)
@@ -163,11 +165,27 @@ export function BulkPage() {
     return orderOf(sheet).every((b, i) => b === match.other![i]) ? match.order : match.other
   }
 
+  function turnsOf(sheet: Sheet<BulkPhoto>): { front: number[]; back: number[] } {
+    if (!sheet.back) return { front: [], back: [] }
+    const turns = uprightTurns(sheet.front, sheet.back, orderOf(sheet))
+    const byHand = handTurns[sheet.key]?.length === turns.back.length ? handTurns[sheet.key] : []
+    return { front: turns.front, back: turns.back.map((t, i) => (t + (byHand[i] ?? 0)) % 4) }
+  }
+
+  function turnBack({ key, back }: Sheet<BulkPhoto>, at: number) {
+    setHandTurns((old) => {
+      const turns = back!.outlines.map((_, i) => (old[key]?.length === back!.outlines.length ? old[key][i] : 0))
+      turns[at] = (turns[at] + 1) % 4
+      return { ...old, [key]: turns }
+    })
+  }
+
   function toggleSwap(key: string) {
     const next = new Set(swapped)
     if (!next.delete(key)) next.add(key)
     setSwapped(next)
     setBackOrders((old) => ({ ...old, [key]: [] })) // back to the usual order
+    setHandTurns((old) => ({ ...old, [key]: [] }))
   }
 
   async function upload() {
@@ -176,10 +194,11 @@ export function BulkPage() {
     try {
       for (const sheet of sheets) {
         const { key, front, back } = sheet
-        const fronts = cardSpots([front])
+        const turns = turnsOf(sheet)
+        const fronts = cardSpots([front], turns.front)
         const start = uploaded[key] ?? 0
         if (start >= fronts.length) continue
-        const items = await cropAll(fronts, back ? cardSpots([back]) : [], orderOf(sheet), () => {})
+        const items = await cropAll(fronts, back ? cardSpots([back], turns.back) : [], orderOf(sheet), () => {})
         if (left.current) return
         await createScans.mutateAsync({
           items: items.slice(start),
@@ -219,6 +238,7 @@ export function BulkPage() {
     setAlone(new Set())
     setSwapped(new Set())
     setBackOrders({})
+    setHandTurns({})
     setUnreadable(0)
     setRepeats([])
     setUploaded({})
@@ -357,6 +377,8 @@ export function BulkPage() {
                 sheet={sheet}
                 first={first}
                 order={orderOf(sheet)}
+                turns={turnsOf(sheet)}
+                onTurnBack={(at) => turnBack(sheet, at)}
                 otherOrder={otherOrderOf(sheet)}
                 locked={started}
                 done={cards > 0 && uploaded[sheet.key] === cards}

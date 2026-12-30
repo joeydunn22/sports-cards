@@ -1,6 +1,7 @@
 import type { Pixels } from '../../lib/cardDetect'
 import { containsPoint, type Outline } from '../../lib/cardFinder'
-import { downscale, growQuad, outputSize, warpPerspective, type Point, type Quad } from '../../lib/photoEdit'
+import { downscale, growQuad, type Point, type Quad } from '../../lib/photoEdit'
+import { CLEAR_RUN, cutCard, printRun } from '../../lib/printRun'
 
 /**
  * Telling which back belongs to which front when the two photos of one layout were taken with the phone held
@@ -15,6 +16,8 @@ export type PhotoLook = {
   small: Pixels
   /** How much its cards look like print rather than pictures (see `printLevel`); null without cards. */
   print: number | null
+  /** Which way the print runs on each card found, by where the card is (see `printLines`). */
+  lines?: { at: Point; run: number }[]
 }
 
 export type MatchPhoto = {
@@ -36,6 +39,7 @@ export type BackMatch = {
   other: number[] | null
   /** How far off the backs lie from the fronts, in card lengths. */
   misfit: number
+  place: Placement
 }
 
 export const LOOK_MAX = 300
@@ -96,7 +100,7 @@ export function matchBacks(front: MatchPhoto, back: MatchPhoto): BackMatch | nul
   if (known) return known
   const [best, ...others] = bestFits(front, back)
   const rival = others.find((o) => o.cost <= best.cost + CLOSE_CALL && o.order.some((b, i) => b !== best.order[i]))
-  const match = { order: complete(best.order), turn: best.turn, other: rival ? complete(rival.order) : null, misfit: best.misfit }
+  const match = { order: complete(best.order), turn: best.turn, other: rival ? complete(rival.order) : null, misfit: best.misfit, place: best.place }
   if (!matches.has(front.outlines)) matches.set(front.outlines, new WeakMap())
   matches.get(front.outlines)!.set(back.outlines, match)
   return match
@@ -123,12 +127,22 @@ export function missedCards(front: MatchPhoto, back: MatchPhoto): { front: Quad[
   if (placed === fewer && fewer === more) return null
   // Two of three cards are enough when nothing speaks against it; otherwise most of them have to agree.
   if (fit.misfit > FILL_MISFIT || fit.crossed > 0.2 || !(enough(placed, more) || (placed === 2 && more === 3))) return null
+  const { toFront, toBack } = between(front, back, fit)
+  const inFront = back.outlines.filter((_, i) => !fit.order.includes(i)).map(({ quad }) => quad.map(toFront))
+  const inBack = front.outlines.filter((_, i) => fit.order[i] < 0).map(({ quad }) => quad.map(toBack))
+  // Off the edge: that photo cut the card off, and a new one is needed.
+  if ([...inFront, ...inBack].some((q) => q.some((p) => p.x < -0.02 || p.y < -0.02 || p.x > 1.02 || p.y > 1.02))) return null
+  return { front: inFront.map((q) => upright(q, front)), back: inBack.map((q) => upright(q, back)) }
+}
+
+/** Where a spot in one photo is in the other. */
+function between(front: MatchPhoto, back: MatchPhoto, fit: { turn: Turn; place: Placement }) {
+  const { a, b, x, y } = fit.place
+  const size = a * a + b * b
   const toFront = (p: Point): Point => {
     const at = place(fit.place, turnPoint({ x: p.x * back.width, y: p.y * back.height }, fit.turn, back.width, back.height))
     return { x: at.x / front.width, y: at.y / front.height }
   }
-  const { a, b, x, y } = fit.place
-  const size = a * a + b * b
   const toBack = (p: Point): Point => {
     const u = { x: p.x * front.width - x, y: p.y * front.height - y }
     const turned = { x: (a * u.x + b * u.y) / size, y: (a * u.y - b * u.x) / size }
@@ -136,11 +150,68 @@ export function missedCards(front: MatchPhoto, back: MatchPhoto): { front: Quad[
     const at = turnPoint(turned, ((4 - fit.turn) % 4) as Turn, w, h)
     return { x: at.x / back.width, y: at.y / back.height }
   }
-  const inFront = back.outlines.filter((_, i) => !fit.order.includes(i)).map(({ quad }) => quad.map(toFront))
-  const inBack = front.outlines.filter((_, i) => fit.order[i] < 0).map(({ quad }) => quad.map(toBack))
-  // Off the edge: that photo cut the card off, and a new one is needed.
-  if ([...inFront, ...inBack].some((q) => q.some((p) => p.x < -0.02 || p.y < -0.02 || p.x > 1.02 || p.y > 1.02))) return null
-  return { front: inFront.map((q) => upright(q, front)), back: inBack.map((q) => upright(q, back)) }
+  return { toFront, toBack }
+}
+
+/** A holder this narrow (short side to long side, over both photos) is a slab; magnetic cases start at 0.66. */
+const SLAB_PAIR = 0.65
+/** A slab outlined wider than this has lost its label. */
+const SLAB_WHOLE = 0.665
+
+function holderRatio({ width, height }: MatchPhoto, { holder }: Outline): number {
+  const side = (i: number, j: number) => Math.hypot((holder[i].x - holder[j].x) * width, (holder[i].y - holder[j].y) * height)
+  const [w, h] = [(side(0, 1) + side(3, 2)) / 2, (side(0, 3) + side(1, 2)) / 2]
+  return Math.min(w, h) / Math.max(w, h)
+}
+
+const isSlab = (front: MatchPhoto, f: Outline, back: MatchPhoto, b: Outline) =>
+  (holderRatio(front, f) + holderRatio(back, b)) / 2 < SLAB_PAIR
+
+/** Slabs outlined whole, label and all, on both sides; one side's outline helps where the other lost the label. */
+export function wholeSlabs(front: MatchPhoto, back: MatchPhoto): { front: Outline[]; back: Outline[] } | null {
+  const match = matchBacks(front, back)
+  if (!match || match.misfit > FILL_MISFIT) return null
+  const { toFront, toBack } = between(front, back, match)
+  const out = { front: [...front.outlines], back: [...back.outlines] }
+  let changed = false
+  const whole = (own: MatchPhoto, outline: Outline, other: Outline, move: (p: Point) => Point): Outline => {
+    const holder = holderRatio(own, outline) < SLAB_WHOLE ? outline.holder : upright(other.holder.map(move), own)
+    return { quad: holder, holder }
+  }
+  match.order.forEach((b, i) => {
+    const [f, k] = [front.outlines[i], back.outlines[b]]
+    if (!isSlab(front, f, back, k)) return
+    out.front[i] = whole(front, f, k, toFront)
+    out.back[b] = whole(back, k, f, toBack)
+    changed = true
+  })
+  return changed ? out : null
+}
+
+/**
+ * Quarter turns clockwise that put each card the right way up in its saved photo. A phone held flat may show the
+ * whole photo sideways. And a back is often printed across: flipped over like a page, its top then points right.
+ */
+export function uprightTurns(front: MatchPhoto, back: MatchPhoto, order: number[]): { front: Turn[]; back: Turn[] } {
+  const quarter = (n: number) => (((n % 4) + 4) % 4) as Turn
+  const match = matchBacks(front, back)
+  if (!match) return { front: front.outlines.map(() => 0), back: back.outlines.map(() => 0) }
+  // Cards are laid upright, so the photo that shows most of them lying down is the one shown sideways.
+  const across = lying(front, 0).filter((c) => Math.abs(Math.cos(c.angle)) > 0.7).length
+  const frontTurn = match.turn % 2 && across > front.outlines.length / 2 ? quarter(-match.turn) : 0
+  const backTurn = quarter(match.turn + frontTurn)
+  const turns: Turn[] = back.outlines.map(() => backTurn)
+  order.forEach((b, i) => {
+    const outline = back.outlines[b]
+    if (isSlab(front, front.outlines[i], back, outline)) return
+    const run = runOf(back, outline) * (backTurn % 2 ? -1 : 1)
+    if (run < -CLEAR_RUN) turns[b] = quarter(backTurn + 3)
+  })
+  return { front: front.outlines.map(() => frontTurn), back: turns }
+}
+
+function runOf({ look }: MatchPhoto, { quad }: Outline): number {
+  return look?.lines?.find(({ at }) => containsPoint(quad, at))?.run ?? 0
 }
 
 /** The corners from the top left on, clockwise, as every outline has them. */
@@ -380,7 +451,10 @@ export function tableFit(front: MatchPhoto, back: MatchPhoto, turn: Turn, at: Pl
   return best
 }
 
-const CARD_EDGE = 160
+/** Which way the print runs on every card, with the card's middle to find it by. */
+export function printLines(pixels: Pixels, outlines: Outline[]): { at: Point; run: number }[] {
+  return outlines.map(({ quad }) => ({ at: middleOf(quad), run: printRun(cutCard(pixels, quad)) }))
+}
 
 /**
  * How much the cards in a photo look like print: backs are mostly small text and tables on plain stock, fronts
@@ -389,26 +463,6 @@ const CARD_EDGE = 160
 export function printLevel(pixels: Pixels, outlines: Outline[]): number | null {
   if (outlines.length === 0) return null
   return median(outlines.map(({ quad }) => cardPrint(cutCard(pixels, quad))))
-}
-
-function cutCard(pixels: Pixels, quad: Quad): Pixels {
-  const inner = growQuad(quad, -0.04)
-  // Averaged down from twice the size, so fine print turns gray instead of speckled.
-  const { width, height } = outputSize(inner, pixels.width, pixels.height, 1e6)
-  const scale = CARD_EDGE / Math.max(width, height)
-  const w = Math.max(8, Math.round(width * scale))
-  const h = Math.max(8, Math.round(height * scale))
-  const big = warpPerspective(pixels, inner, w * 2, h * 2)
-  const data = new Uint8ClampedArray(w * h * 4)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      for (let c = 0; c < 4; c++) {
-        const at = (dx: number, dy: number) => big.data[((y * 2 + dy) * w * 2 + x * 2 + dx) * 4 + c]
-        data[(y * w + x) * 4 + c] = (at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4
-      }
-    }
-  }
-  return { width: w, height: h, data }
 }
 
 function cardPrint({ width, height, data }: Pixels): number {
@@ -438,5 +492,5 @@ export function backsAreSecond(first: MatchPhoto, second: MatchPhoto): number {
 
 /** The tiny copy and print level of a photo just opened. */
 export function photoLook(pixels: Pixels, outlines: Outline[]): PhotoLook {
-  return { small: downscale(pixels, LOOK_MAX), print: printLevel(pixels, outlines) }
+  return { small: downscale(pixels, LOOK_MAX), print: printLevel(pixels, outlines), lines: printLines(pixels, outlines) }
 }

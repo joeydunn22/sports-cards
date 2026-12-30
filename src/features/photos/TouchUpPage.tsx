@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
 import { NO_CARDS, useCards, useSaveTouchUps, type PhotoReplacement } from '../../hooks/useCards'
 import { CHANGE_LABELS } from '../../lib/autoTouchUp'
+import type { Side } from '../../lib/photos'
 import type { Card } from '../../types/card'
 import { cardTitle } from '../cards/cardText'
 import { BATCH_SIZE, touchUpQueue, useTouchUpBatch, type Batch, type CardResult } from './useTouchUpBatch'
@@ -18,13 +19,14 @@ export function TouchUpPage() {
   const navigate = useNavigate()
   const { data, isPending } = useCards()
   const save = useSaveTouchUps()
-  const { batch, progress, load, clear } = useTouchUpBatch()
+  const { batch, progress, load, turn, clear } = useTouchUpBatch()
   const [picks, setPicks] = useState<Record<string, Pick>>({})
   // Cards whose photos couldn't be read this visit, so they don't come round again in every batch.
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set())
   // This visit's tally, for the progress line and the summary at the end.
   const [checked, setChecked] = useState(0)
   const [improved, setImproved] = useState(0)
+  const [turning, setTurning] = useState(false)
   const [zoom, setZoom] = useState<string | null>(null)
   const started = useRef(false)
   const passedBy = useRef<Batch | null>(null)
@@ -42,6 +44,14 @@ export function TouchUpPage() {
     started.current = true
     void loadFrom(queue)
   })
+
+  /** One turn at a time, and never while saving, so what's saved is what's shown. */
+  async function turnPhoto(cardId: string, side: Side) {
+    setTurning(true)
+    setPicks((p) => ({ ...p, [`${cardId}:${side}`]: 'after' }))
+    await turn(cardId, side).catch(() => {})
+    setTurning(false)
+  }
 
   async function saveBatch() {
     if (!batch) return
@@ -105,7 +115,7 @@ export function TouchUpPage() {
           </p>
           {bar}
           <p className="text-sm text-ink-400">
-            Cropping to the card and fixing the lighting, here on your phone at no cost. You’ll see
+            Cropping to the card, fixing the lighting and turning sideways backs, here on your phone at no cost. You’ll see
             before and after for every change.
           </p>
         </section>
@@ -140,7 +150,7 @@ export function TouchUpPage() {
       <div className="mb-3 flex flex-col gap-2">
         {bar}
         <p className="text-sm text-ink-400">
-          Tap the one to keep. After is kept unless you tap Before.
+          Tap the one to keep. After is kept unless you tap Before. If a photo is still sideways, tap Turn.
           {unchanged > 0 && ` ${unchanged} ${unchanged === 1 ? 'card needed' : 'cards needed'} no changes.`}
           {batch.failed.length > 0 && ` ${batch.failed.length} couldn’t be loaded and will be skipped.`}
         </p>
@@ -152,6 +162,7 @@ export function TouchUpPage() {
             result={result}
             pickOf={pickOf}
             onPick={(side, pick) => setPicks((p) => ({ ...p, [`${result.card.id}:${side}`]: pick }))}
+            onTurn={turning || save.isPending ? null : (side) => void turnPhoto(result.card.id, side)}
             onZoom={setZoom}
           />
         ))}
@@ -166,7 +177,7 @@ export function TouchUpPage() {
           {left > 0 && (
             <button
               type="button"
-              disabled={save.isPending}
+              disabled={save.isPending || turning}
               onClick={() => saveAndStop().catch(() => {})}
               className={`${buttonSecondary} min-h-12 flex-1`}
             >
@@ -175,7 +186,7 @@ export function TouchUpPage() {
           )}
           <button
             type="button"
-            disabled={save.isPending}
+            disabled={save.isPending || turning}
             onClick={() => saveAndNext().catch(() => {})}
             className={`${buttonPrimary} min-h-12 flex-[2]`}
           >
@@ -205,19 +216,30 @@ type ReviewCardProps = {
   result: CardResult
   pickOf: (cardId: string, side: string) => Pick
   onPick: (side: string, pick: Pick) => void
+  onTurn: ((side: Side) => void) | null
   onZoom: (url: string) => void
 }
 
-function ReviewCard({ result: { card, sides }, pickOf, onPick, onZoom }: ReviewCardProps) {
+function ReviewCard({ result: { card, sides }, pickOf, onPick, onTurn, onZoom }: ReviewCardProps) {
   return (
     <li className={`${panel} flex flex-col gap-3 p-3`}>
       <p className="truncate text-sm font-medium">{cardTitle(card)}</p>
       {sides.map((s) => (
         <div key={s.side}>
-          <p className="mb-1.5 text-xs text-ink-400">
-            <span className="font-semibold text-ink-300 capitalize">{s.side}</span> ·{' '}
-            {s.changes.map((c) => CHANGE_LABELS[c]).join(' · ')}
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-ink-400">
+              <span className="font-semibold text-ink-300 capitalize">{s.side}</span> ·{' '}
+              {s.changes.map((c) => CHANGE_LABELS[c]).join(' · ')}
+            </p>
+            <button
+              type="button"
+              disabled={!onTurn}
+              onClick={() => onTurn?.(s.side)}
+              className="flex min-h-11 items-center gap-1.5 px-2 text-xs font-medium text-accent-400 disabled:opacity-50"
+            >
+              <Icon name="refresh" size={14} /> Turn
+            </button>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             {(['before', 'after'] as const).map((version) => (
               <Version

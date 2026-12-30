@@ -20,11 +20,12 @@ const STRAIGHT_ENOUGH = 0.02
 /** A saved photo of one card: its outline covers at least this share. */
 const MIN_CARD_SHARE = 0.4
 
-export type TouchUpChange = 'straightened' | 'lighting'
+export type TouchUpChange = 'straightened' | 'lighting' | 'turned'
 
 export const CHANGE_LABELS: Record<TouchUpChange, string> = {
   straightened: 'Trimmed & straightened',
   lighting: 'Lighting fixed',
+  turned: 'Turned the right way up',
 }
 
 export type TouchUpOptions = {

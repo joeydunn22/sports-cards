@@ -4,7 +4,9 @@ import { makeCard } from '../../test/makeCard'
 import { touchUpQueue, useTouchUpBatch } from './useTouchUpBatch'
 
 const touchUp = vi.hoisted(() => vi.fn())
+const backTurn = vi.hoisted(() => vi.fn(() => 0))
 
+vi.mock('../../lib/printRun', () => ({ savedBackTurn: backTurn }))
 vi.mock('../../hooks/usePhotos', () => ({ downloadPhoto: async () => new Blob(['x']) }))
 vi.mock('../../lib/backgroundTouchUp', () => ({ touchUpInBackground: touchUp }))
 vi.mock('../../lib/photos', () => ({
@@ -16,6 +18,7 @@ vi.mock('../../lib/photos', () => ({
   isGlarePhoto: (path: string) => path.includes('-glare'),
   loadImage: async () => ({}),
   PHOTO_MAX_EDGE: 1600,
+  UPRIGHT_SINCE: Date.parse('2026-12-30T19:50:00Z'),
 }))
 
 const withPhoto = (id: string) => makeCard({ id, front_image_path: `u/${id}-front.webp`, back_image_path: null })
@@ -71,7 +74,31 @@ describe('useTouchUpBatch', () => {
   })
 })
 
+describe('turning backs', () => {
+  it('only turns a photo that was touched up when it was taken, and turns it further by hand', async () => {
+    backTurn.mockReturnValueOnce(3)
+    const card = makeCard({ id: 'b', front_image_path: 'u/b-front-flat-auto.jpg', back_image_path: 'u/b-back-flat-auto.jpg' })
+    const { result } = renderHook(() => useTouchUpBatch())
+    await act(() => result.current.load([card], []))
+    expect(touchUp).not.toHaveBeenCalled()
+    const { sides } = result.current.batch!.changed[0]
+    expect(sides).toMatchObject([{ side: 'back', changes: ['turned'] }])
+    await act(() => result.current.turn('b', 'back'))
+    expect(result.current.batch!.changed[0].sides[0].crop).not.toBe(sides[0].crop)
+  })
+})
+
 describe('touchUpQueue', () => {
+  it('takes cards with a back once more, from before backs were turned upright', () => {
+    const checked = (id: string, at: string, back: string | null) => ({ ...withPhoto(id), back_image_path: back, photos_checked_at: at })
+    const cards = [
+      checked('before', '2026-12-30T19:20:00+00:00', 'u/a-back-flat-auto.jpg'),
+      checked('no back', '2026-12-30T19:20:00+00:00', null),
+      checked('since', '2026-12-30T20:20:00+00:00', 'u/b-back-flat-auto.jpg'),
+    ]
+    expect(touchUpQueue(cards).map((c) => c.id)).toEqual(['before'])
+  })
+
   it('takes unchecked photos and ones checked before the card finder, once', () => {
     const cards = [
       withPhoto('new'),
