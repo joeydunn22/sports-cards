@@ -58,6 +58,7 @@ type TextFieldName = {
 
 const FLAGS = [
   ['is_rookie', 'RC'],
+  ['is_first_bowman', '1st Bowman'],
   ['is_auto', 'Auto'],
   ['is_relic', 'Relic'],
   ['is_graded', 'Graded'],
@@ -163,9 +164,9 @@ export function CardForm({
     return () => window.clearTimeout(timer)
   }, [status])
 
-  const [setName, sport, isRookie, isAuto, isRelic, isGraded] = useWatch({
+  const [setName, sport, isRookie, isFirstBowman, isAuto, isRelic, isGraded] = useWatch({
     control,
-    name: ['set_name', 'sport', 'is_rookie', 'is_auto', 'is_relic', 'is_graded'],
+    name: ['set_name', 'sport', 'is_rookie', 'is_first_bowman', 'is_auto', 'is_relic', 'is_graded'],
   })
   const [player, year, insertName, parallel, cardNumber, serial, printRun, cert] = useWatch({
     control,
@@ -235,7 +236,13 @@ export function CardForm({
         duplicates.excludeId,
       )
     : []
-  const flagValues = { is_rookie: isRookie, is_auto: isAuto, is_relic: isRelic, is_graded: isGraded }
+  const flagValues = {
+    is_rookie: isRookie,
+    is_first_bowman: isFirstBowman,
+    is_auto: isAuto,
+    is_relic: isRelic,
+    is_graded: isGraded,
+  }
   const hasMoney = Boolean(
     initialValues.purchase_price || initialValues.estimated_value || initialValues.sold_price,
   )

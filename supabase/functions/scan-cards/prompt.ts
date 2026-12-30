@@ -10,6 +10,7 @@ export const FIELDS = [
   'sport',
   'team',
   'is_rookie',
+  'is_first_bowman',
   'is_auto',
   'is_relic',
   'serial_number',
@@ -34,6 +35,7 @@ export const EXTRACTION_SCHEMA = {
     sport: { type: 'string' },
     team: { type: 'string' },
     is_rookie: { type: 'boolean' },
+    is_first_bowman: { type: 'boolean' },
     is_auto: { type: 'boolean' },
     is_relic: { type: 'boolean' },
     serial_number: nullableInt,
@@ -72,7 +74,11 @@ Other fields:
 - card_number: exactly as printed, without "#" or "No.", such as "12", "BDC-150", "RA-JH".
 - sport: Baseball, Basketball, Football, Hockey, Soccer, and so on.
 - team: the team shown on the card, as its full common name, such as "Baltimore Orioles".
-- is_rookie: true when the card has an RC logo or a printed rookie designation.
+- is_rookie: true for a true rookie card. Judge it by the card's age:
+  - Cards with an RC logo, a printed rookie designation (Rated Rookie, Rookie Card, Young Guns) or "RC"/"Rookie" on a slab label: true.
+  - Cards from 2006 on without any of those: false. Prospect cards, 1st Bowman cards included, are not rookie cards.
+  - Cards from before 2006 usually carry no logo, so its absence says nothing. Go by what price guides and collectors list as the player's rookie cards: a card from their recognized rookie year in a regular, traded or update set (1989 Upper Deck Ken Griffey Jr., 1990 Score Traded Frank Thomas) is true. When you know this rather than read it, put is_rookie in inferred_fields; when you don't know, answer false and put it in uncertain_fields.
+- is_first_bowman: true when the card is the player's 1st Bowman card: it has the "1st Bowman" logo ("1st", "1st Bowman Card", "1st Bowman Chrome" and similar, usually by the Bowman logo or a corner of the front), or the slab label says so. It exists only on Bowman products (Bowman, Bowman Chrome, Bowman Draft, Bowman University and so on), in every parallel and autograph version. A BP/BCP/BD number alone doesn't make it one: players have prospect cards in later years too. If the logo's spot is hidden by glare, use what you know and put it in uncertain_fields. It is separate from is_rookie: most 1st Bowman cards are not rookie cards, though an older one can be both. This flag records it, so notes needn't repeat it.
 - is_auto: true when the card is signed (on-card or sticker autograph).
 - is_relic: true when the card holds any piece of memorabilia: a jersey swatch, a patch, a bat or ball piece. When the card or its slab label calls it a patch, relic, jersey or other memorabilia card, that settles it: don't mark is_relic uncertain or ask for a lookup because you can't judge the piece itself from the photo.
 - serial_number and print_run: from a stamped serial such as "23/99" (serial 23, print run 99); a 1/1 is 1 and 1. Use null for both when the card is not serial numbered.

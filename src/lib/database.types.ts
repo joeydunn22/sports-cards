@@ -186,6 +186,7 @@ export type Database = {
           id: string
           insert_name: string | null
           is_auto: boolean
+          is_first_bowman: boolean
           is_graded: boolean
           is_relic: boolean
           is_rookie: boolean
@@ -219,6 +220,7 @@ export type Database = {
           id?: string
           insert_name?: string | null
           is_auto?: boolean
+          is_first_bowman?: boolean
           is_graded?: boolean
           is_relic?: boolean
           is_rookie?: boolean
@@ -252,6 +254,7 @@ export type Database = {
           id?: string
           insert_name?: string | null
           is_auto?: boolean
+          is_first_bowman?: boolean
           is_graded?: boolean
           is_relic?: boolean
           is_rookie?: boolean

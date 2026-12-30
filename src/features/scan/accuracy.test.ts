@@ -34,6 +34,12 @@ describe('readingRow', () => {
     expect(readingRow(reading, saved)).toMatchObject({ first_wrong: [], final_wrong: [] })
   })
 
+  it('judges 1st Bowman only when the AI was asked for it', () => {
+    const first = { ...saved, is_first_bowman: true }
+    expect(readingRow(reading, first)?.first_wrong).toEqual([])
+    expect(readingRow({ ...reading, is_first_bowman: false }, first)?.first_wrong).toEqual(['is_first_bowman'])
+  })
+
   it('separates the first reading from what the second look fixed', () => {
     const wrong = { ...reading, set_name: 'Topps', parallel: '' }
     const row = readingRow({ ...wrong, lookup: { fields: { ...wrong, set_name: 'Topps Chrome' } } }, saved)

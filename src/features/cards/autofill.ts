@@ -10,12 +10,14 @@ export type Fill = { values: Partial<CardFormValues>; fields: string[]; source: 
 export type Spot = Pick<Card, 'player' | 'year' | 'set_name' | 'card_number' | 'team' | 'is_rookie'> & {
   insert_name: string | null
   sport: string | null
+  /** Only saved cards know this; the checklist doesn't. */
+  is_first_bowman?: boolean
 }
 
 /**
  * Free fill-in from cards already in the collection (and the checklist cache), for fields still blank:
  * - same year, set and card number as an existing card (say, another parallel of it): player, team,
- *   sport, insert and RC;
+ *   sport, insert, RC and 1st Bowman;
  * - otherwise the same player: team and sport from their most recent card.
  * Never overwrites anything typed.
  */
@@ -32,7 +34,7 @@ export function fillFromCollection(values: CardFormValues, cards: Spot[]): Fill 
   if (sameSpot) {
     return fillBlanks(values, {
       card: sameSpot,
-      fields: ['player', 'team', 'sport', 'insert_name', 'is_rookie'],
+      fields: ['player', 'team', 'sport', 'insert_name', 'is_rookie', 'is_first_bowman'],
       source: `your ${sameSpot.year} ${sameSpot.set_name} #${sameSpot.card_number}`,
     })
   }
@@ -131,6 +133,7 @@ const FIELD_NAMES: Record<string, string> = {
   grade_company: 'Grading company',
   grade: 'Grade',
   is_rookie: 'RC',
+  is_first_bowman: '1st Bowman',
   is_auto: 'Auto',
   is_relic: 'Relic',
 }
