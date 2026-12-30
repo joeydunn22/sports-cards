@@ -231,6 +231,16 @@ export function traceOf(response: IdentifyResponse): Trace {
   }
 }
 
+const RANK = { High: 3, Medium: 2, Low: 1 }
+const sureness = (seen: CardSight | null) =>
+  !seen || seen.kind === 'skipped' ? -1 : seen.match ? (seen.confidence ? RANK[seen.confidence] : 1) : 0
+
+/** It looked, but has no match or only a hint: worth trying with the other photo of the card. */
+export const needsAnotherPhoto = (seen: CardSight | null) => sureness(seen) >= 0 && sureness(seen) < RANK.Medium
+
+/** The surer of two answers about the same card; the first when they're as sure. */
+export const surer = (first: CardSight | null, second: CardSight | null) => (sureness(second) > sureness(first) ? second : first)
+
 const skipped = (note: string): CardSight => ({ kind: 'skipped', note })
 
 /**

@@ -34,7 +34,7 @@ import { cacheHint, entryFromSearch, findSpot, resolveFromCache, type Entry } fr
 import { checkBackCode, CODE_LOOKUP, codeSlugs, parseCodePage, type BackCode, type BackResult, type CodePage } from './backCode.ts'
 import { matchPage, parseSetPage, withCollectorInserts } from './cardpedia.ts'
 import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow, type RainbowNote } from './rainbow.ts'
-import { asConflict, cardSightHint, compare, gaveHint, identify, SPACING_MS, withCardSight, type CardSight } from './cardsight.ts'
+import { asConflict, cardSightHint, compare, gaveHint, identify, needsAnotherPhoto, SPACING_MS, surer, withCardSight, type CardSight } from './cardsight.ts'
 import { usageDollars } from './pricing.ts'
 import { asStack, cardSightSegment, stackHint } from './stack.ts'
 import { triage } from './triage.ts'
@@ -301,20 +301,77 @@ async function submit(supabase: SupabaseClient, anthropic: Anthropic, model: Mod
     )
   if (updateError) throw updateError
   // Runs on after the answer to the app; the batch takes minutes, so it's done well before the poll needs it.
-  EdgeRuntime.waitUntil(identifyScans(supabase, scans, batch.id))
+  EdgeRuntime.waitUntil(askEarly(supabase, scans, batch.id))
   return { submitted: scans.length, batch_id: batch.id, model }
 }
 
 declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void }
 
-/** Supabase ends the function after 150 seconds; cards not started by then go without CardSight. */
-const IDENTIFY_BUDGET_MS = 110_000
+/** Supabase ends the function after 150 seconds; cards not started by then are asked about at the poll. */
+const SUBMIT_BUDGET_MS = 110_000
+const POLL_BUDGET_MS = 60_000
+
+type Asked = Scan & { id: string; extraction: Reading | null; segment: string | null }
 
 /**
- * Has CardSight identify each scan's front photo, once: a card read again keeps the answer it has. It's an
- * extra check, so nothing here can fail the scan.
+ * CardSight does much better when it's told the sport. Where the stack says it, it's asked while the AI reads;
+ * a mixed stack's cards wait for the reading, which names the sport (askLate). A card read again keeps an
+ * answer that could be compared, and is asked about again otherwise.
  */
-async function identifyScans(supabase: SupabaseClient, scans: (Scan & { extraction: Reading | null })[], batchId: string) {
+async function askEarly(supabase: SupabaseClient, scans: (Scan & { extraction: Reading | null })[], batchId: string) {
+  const open = scans.filter((s) => !['agrees', 'differs'].includes(s.extraction?.cardsight?.kind ?? ''))
+  const known: Asked[] = []
+  for (const scan of open) {
+    const segment = cardSightSegment(asStack(scan.stack))
+    if (segment) known.push({ ...scan, segment })
+    else if (scan.extraction?.cardsight) await storeCardSight(supabase, scan, undefined, batchId)
+  }
+  await identifyScans(supabase, known, SUBMIT_BUDGET_MS, (scan, seen) => storeCardSight(supabase, scan, seen, batchId))
+}
+
+/** The cards just read that CardSight hasn't been asked about, with the sport the AI read. Kept at once, so a poll that fails doesn't ask twice. */
+async function askLate(
+  supabase: SupabaseClient,
+  cards: { scan: Scan & { extraction: Reading | null; batch_id: string }; reading: Reading }[],
+): Promise<Map<string, CardSight>> {
+  const answers = new Map<string, CardSight>()
+  const asked = cards
+    .filter(({ scan }) => !scan.extraction?.cardsight)
+    .map(({ scan, reading }) => ({ ...scan, segment: cardSightSegment({ sport: String(reading.sport ?? '').trim() }) }))
+  await identifyScans(supabase, asked, POLL_BUDGET_MS, async (scan, seen) => {
+    answers.set(scan.id, seen)
+    await storeCardSight(supabase, scan, seen, (scan as unknown as { batch_id: string }).batch_id)
+  })
+  return answers
+}
+
+/** Only while this reading is still out: a collected one must not be overwritten. */
+async function storeCardSight(
+  supabase: SupabaseClient,
+  scan: { id: string; extraction: Reading | null },
+  cardsight: CardSight | undefined,
+  batchId: string,
+) {
+  const { error } = await supabase
+    .from('card_scans')
+    .update({ extraction: { ...scan.extraction, cardsight } })
+    .eq('id', scan.id)
+    .eq('status', 'processing')
+    .eq('batch_id', batchId)
+  if (error) console.error('CardSight answer not stored', error)
+}
+
+/**
+ * Has CardSight identify each scan's front photo: the unedited one, then, if that gets no sure match, the one
+ * cut to the card (no holder or table around it). It's an extra check, so nothing here can fail the scan.
+ */
+async function identifyScans(
+  supabase: SupabaseClient,
+  scans: Asked[],
+  budget: number,
+  store: (scan: Asked, seen: CardSight) => Promise<void>,
+) {
+  if (!scans.length) return
   const apiKey = Deno.env.get('CARDSIGHT_API_KEY')?.trim()
   // TEMPORARY (cardsight_log): remove with the table once it's known why CardSight doesn't recognize cards.
   const log = async (scanId: string | null, outcome: string, details: Record<string, unknown> = {}) => {
@@ -324,43 +381,42 @@ async function identifyScans(supabase: SupabaseClient, scans: (Scan & { extracti
   if (!apiKey) return await log(null, 'no_key')
   const started = Date.now()
   let stopped: CardSight | null = null
-  const store = async (scan: { id: string; extraction: Reading | null }, cardsight: CardSight) => {
-    // Only while this reading is still out: a collected one must not be overwritten.
-    const { error } = await supabase
-      .from('card_scans')
-      .update({ extraction: { ...scan.extraction, cardsight } })
-      .eq('id', scan.id)
-      .eq('status', 'processing')
-      .eq('batch_id', batchId)
-    if (error) console.error('CardSight answer not stored', error)
+  let next = 0
+  /** Every request, second tries included, waits for its turn: too many a second counts as the limit. */
+  const turn = async () => {
+    const at = Math.max(Date.now(), next)
+    next = at + SPACING_MS
+    await new Promise((resolve) => setTimeout(resolve, at - Date.now()))
   }
-  const one = async (scan: Scan & { extraction: Reading | null }) => {
-    const { data: photo, error } = await supabase.storage.from('card-photos').download(aiPhotos(scan).front)
-    if (error) return await log(scan.id, 'no_photo', { error: error.message })
-    if (stopped) return store(scan, stopped)
-    const segment = cardSightSegment(asStack(scan.stack))
-    const asked = Date.now()
-    const { seen, stop, trace } = await identify(photo, apiKey, segment)
-    await log(scan.id, trace.outcome, {
-      ...trace.details,
-      segment,
-      photo: { type: photo.type, bytes: photo.size },
-      ms: Date.now() - asked,
-      // The shape of the key only: their docs show 32 characters without hyphens.
-      key: { length: apiKey.length, hyphens: apiKey.includes('-') },
-    })
+  const ask = async (scan: Asked, path: string, photoKind: 'uncut' | 'cut'): Promise<CardSight | null> => {
+    const { data: photo, error } = await supabase.storage.from('card-photos').download(path)
+    if (error) {
+      await log(scan.id, 'no_photo', { error: error.message, photoKind })
+      return null
+    }
+    await turn()
+    if (stopped) return stopped
+    const { seen, stop, trace } = await identify(photo, apiKey, scan.segment)
+    await log(scan.id, trace.outcome, { ...trace.details, segment: scan.segment, photoKind, photo: { type: photo.type, bytes: photo.size } })
     if (stop) stopped = seen
-    await store(scan, seen)
+    return seen
   }
-  const running: Promise<unknown>[] = []
-  for (const scan of scans) {
-    const before = scan.extraction?.cardsight
-    if (before && before.kind !== 'skipped') continue
-    if (Date.now() - started > IDENTIFY_BUDGET_MS) break
-    running.push(stopped ? store(scan, stopped) : one(scan).catch((err) => console.error('CardSight skipped', err)))
-    await new Promise((resolve) => setTimeout(resolve, SPACING_MS))
+  const one = async (scan: Asked) => {
+    const first = await ask(scan, aiPhotos(scan).front, scan.front_raw_path ? 'uncut' : 'cut')
+    const again = scan.front_raw_path && !stopped && Date.now() - started < budget && needsAnotherPhoto(first)
+      ? await ask(scan, scan.front_image_path, 'cut')
+      : null
+    const seen = surer(first, again)
+    if (seen) await store(scan, seen)
   }
-  await Promise.all(running)
+  // A few at a time, so the budget decides how many are started.
+  const waiting = [...scans]
+  const worker = async () => {
+    for (let scan = waiting.shift(); scan && Date.now() - started < budget; scan = waiting.shift()) {
+      await one(scan).catch((err) => console.error('CardSight skipped', err))
+    }
+  }
+  await Promise.all(Array.from({ length: 8 }, worker))
 }
 
 /**
@@ -441,10 +497,14 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
   )
   // A reading that doesn't fit its set may be the same card from the year before or after, so those
   // checklists are fetched too: the second look then has the right card on its shortlist.
+  const seenNow = await askLate(
+    supabase,
+    [...readings].flatMap(([id, u]) => (u.status === 'ready' && u.extraction ? [{ scan: byId.get(id)!, reading: u.extraction as Reading }] : [])),
+  )
   const checked = new Map<string, Reading>()
   for (const [id, update] of readings) {
     if (update.status === 'ready' && update.extraction) {
-      const { cardsight } = (byId.get(id)?.extraction ?? {}) as Reading
+      const cardsight = seenNow.get(id) ?? ((byId.get(id)?.extraction ?? {}) as Reading).cardsight
       checked.set(id, await checkFirst({ ...(update.extraction as Reading), cardsight }, db))
     }
   }

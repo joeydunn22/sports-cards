@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cardSightHint, compare, identify, readResponse, traceOf, withCardSight, type IdentifyResponse } from './cardsight'
+import { cardSightHint, compare, identify, needsAnotherPhoto, readResponse, surer, traceOf, withCardSight, type IdentifyResponse } from './cardsight'
 import { triage } from './triage'
 
 type Detection = NonNullable<IdentifyResponse['detections']>[number]
@@ -141,6 +141,18 @@ describe('identify', () => {
       'https://api.cardsight.ai/v1/identify/card/baseball',
       'https://api.cardsight.ai/v1/identify/card',
     ])
+  })
+
+  it('tries the other photo without a sure match, and keeps the surer answer', () => {
+    const none = readResponse({ success: false, detections: [] })
+    const low = { ...readResponse(answer()), confidence: 'Low' as const }
+    const high = { ...readResponse(answer()), confidence: 'High' as const }
+    const skipped = { kind: 'skipped' as const, note: '' }
+    expect([none, low, high, skipped, null].map(needsAnotherPhoto)).toEqual([true, true, false, false, false])
+    expect(surer(none, low)).toBe(low)
+    expect(surer(low, none)).toBe(low)
+    expect(surer(none, skipped)).toBe(none)
+    expect(surer(none, null)).toBe(none)
   })
 
   it('traces how it went without saying which card', async () => {
