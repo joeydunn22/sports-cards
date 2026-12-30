@@ -2,7 +2,7 @@ import type { Card, CardInput } from '../../types/card'
 import { isSold } from './collection'
 
 /** The fields that identify a card. Two cards matching on all of them are the same card. */
-const IDENTITY = ['player', 'year', 'set_name', 'insert_name', 'parallel', 'card_number'] as const
+const IDENTITY = ['player', 'year', 'set_name', 'insert_name', 'parallel', 'variation', 'card_number'] as const
 
 type Candidate = Pick<
   CardInput,

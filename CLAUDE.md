@@ -98,7 +98,7 @@ supabase/
     scan-cards/    Edge Function: sends inbox photos to Claude as a Message Batch and stores the readings;
                    verify.ts checks every reading against its set's checklist and builds the shortlist
                    for the second look, triage.ts decides which cards get that one second look, rainbow.ts settles a parallel from the
-                   print run, cache.ts settles cards from the card database first, cardsight.ts compares CardSight's identification, pricing.ts logs costs (all
+                   print run, backCode.ts tells short prints by the code on the back, cache.ts settles cards from the card database first, cardsight.ts compares CardSight's identification, pricing.ts logs costs (all
                    tested by Vitest). Also fetches sets' parallel lists (action "parallels"), and reads baseball
                    sets from Baseball Cardpedia (cardpedia.ts: page matching + parsing, tested; action "cardpedia").
                    Deploy with `npx supabase functions deploy scan-cards --use-api` (no Docker needed).
@@ -121,6 +121,7 @@ Card attributes live as columns on `cards`. Do **not** create separate set or pl
 | set_name | text | ✓ | full product name, with no year and no color (see Card identity) |
 | insert_name | text | | named insert or subset within the set; blank means a base card |
 | parallel | text | | color or finish variant; blank means the base version |
+| variation | text | | short print or image variation (SP Image Variation, Golden Mirror); blank means the regular card |
 | card_number | text | ✓ | text, because numbers can look like "RC-12" or "BDC-150" |
 | sport | text | ✓ | free text with autocomplete; no enum |
 | team | text | | |
@@ -165,7 +166,7 @@ Rules:
 - The form shows inline hints with these examples under the Set, Insert and Parallel fields.
 - Show a soft, non-blocking warning when the Set field contains a likely parallel word (Refractor, or a color such as Silver, Gold, Red, Blue, Green, Orange, Purple or Black). Some real sets contain those words (such as Topps Gold Label), so the user can always dismiss it.
 - Autocomplete for each field draws only from that field's own past values, so a parallel is never suggested as a set.
-- **Card title** (used in lists and for future eBay listings): `{year} {set} {insert} {parallel} {player} #{card_number} {serial}`. Empty parts are skipped, and RC, 1st Bowman, Auto, Relic (unless the insert name already says it) and the grade are appended where they apply. Example: `2023 Topps Finest Red Refractor Shohei Ohtani #12 3/5`.
+- **Card title** (used in lists and for future eBay listings): `{year} {set} {insert} {parallel} {variation} {player} #{card_number} {serial}`. Empty parts are skipped, and RC, 1st Bowman, Auto, Relic (unless the insert name already says it) and the grade are appended where they apply. Example: `2023 Topps Finest Red Refractor Shohei Ohtani #12 3/5`.
 
 ## Security rules (non-negotiable)
 - Row-level security is **enabled on every table**, and every policy is `user_id = auth.uid()`.
@@ -279,11 +280,12 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 
 - **Card finder and card-only photos (built 2026-12-29, my request; tested on 4 of my photos, not yet on my phone).** Where this differs from the older notes above, this wins.
   - **No more grids.** Any number of cards, in any layout, is outlined where it lies (`cardFinder.ts`): it learns what the background looks like, takes whatever stands out as one card with its holder, then looks for the card's own edges inside. On the capture screen I tap a missed card to add it, tap an outline to drag its corners or delete it. On my 4 test photos (26 card images, carpet, toploaders, slabs, magnetic cases) every card was found with no false ones.
-  - **Saved photos show the card only:** cut along the outline and flattened; slabs are kept whole with their label; the toploader's edge is used only when the card's isn't certain. The AI's `-raw` copy covers the whole holder.
+  - **Saved photos keep the holder (changed 2026-12-30, my call: sleeve, toploader or magnetic case in the picture is fine; never cut into the card).** Cutting to the card's own edges took a frame printed on a card for its edge (2023 Topps Heritage Corbin Carroll). `Outline.keep` is what's saved: the card, its holder and the rough shape found, plus 3% room; `quad` (the card's own edges) is only for pairing and for measuring light and glare. Corners I set by hand are cut exactly there. Checked on my 8 photos: no card cut. Known limit: a slab outlined without its label can still lose the label.
+  - **Inbox cards from before that** get their photos made again from the `-raw` copies, by themselves while the inbox is open (`useRecutScans`, `WHOLE_SINCE`; `-whole` in the photo's name).
   - **Glare, my decisions:** photos stay true to the card, so no AI repainting and no automatic glare fill (the Glare tab stays, by hand). No second shot. Toploaders stay. Glare that is pure white is unrecoverable: the photo gets `-glare` in its name and shows only under the "Needs better photo" filter in the filter panel, never on the main screen.
   - Haze removal was tried on my photos and made no visible difference, so it isn't in. Outside glare removers looked at 2026-12-29: the good ones (e.g. Dereflection-Any-Image) need a graphics-card server and invent what's under the glare.
   - **Retake / Add photo:** Retake in the photo editor and "Add back photo" on the card screen (`NewPhotoPage`); the card's details are untouched.
-  - **Saved photos come round once more** on More → Touch up photos (`CARD_FINDER_SINCE` in `useTouchUpBatch.ts`), with before/after review. Photos already cut to the card or toploader only get the toploader trimmed off and the lighting fixed.
+  - **Saved photos come round once more** on More → Touch up photos (`CARD_FINDER_SINCE` in `useTouchUpBatch.ts`), with before/after review. Photos already cut to the card or its holder only get the lighting fixed.
   - Known limits: cards that touch may need their outlines fixed by hand.
   - Never commit my card photos: the repo is public.
 
@@ -305,6 +307,11 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 - **Swipe between front and back (built 2026-12-30, my request):** `CardPhotos.tsx` is the one photo viewer for the card screen, edit, inbox review and quick review; `Lightbox.tsx` is its full screen.
   - Phone: one photo at a time, swipe or tap Front | Back. Computer: arrows, arrow keys, or dragging in full screen; review and edit show both sides at once where there's room.
   - Quick review: a swipe on the photos only flips them; save/fix swipes start on the details below. Arrow keys there still save/fix, except in full screen, where they flip.
+
+- **Short prints (built 2026-12-30, my request):** unnumbered image variations go in their own `variation` field, never in Insert or Parallel. "Variation / SP" is a filter, and the CSV has the column.
+  - **Codes:** Topps and Bowman print a code at the end of the legal text on the back ("CODE#CMP104426"); variations usually have a different one. The AI reads it (`back_code`, ? for unclear digits) and `backCode.ts` in the function looks it up in the set's list, read from Rorz Cards (rorzcards.com, CC BY 4.0: keep the credit link on the review page) into `back_code_pages`, again after 30 days. Baseball from 2012 on.
+  - A code one digit off counts as the regular card, or asks me to check; it never makes a card a variation by itself. An unreadable or unlisted code says "Not checked for a short print".
+  - **Other brands:** the AI only leaves a hint when the photo looks unusual (`variation_hint`), shown as an amber note under Variation; it never fills the field.
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

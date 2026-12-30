@@ -46,6 +46,7 @@ export type SuggestionField =
   | 'set_name'
   | 'insert_name'
   | 'parallel'
+  | 'variation'
   | 'sport'
   | 'team'
   | 'grade_company'
@@ -168,9 +169,9 @@ export function CardForm({
     control,
     name: ['set_name', 'sport', 'is_rookie', 'is_first_bowman', 'is_auto', 'is_relic', 'is_graded'],
   })
-  const [player, year, insertName, parallel, cardNumber, serial, printRun, cert] = useWatch({
+  const [player, year, insertName, parallel, variation, cardNumber, serial, printRun, cert] = useWatch({
     control,
-    name: ['player', 'year', 'insert_name', 'parallel', 'card_number', 'serial_number', 'print_run', 'cert_number'],
+    name: ['player', 'year', 'insert_name', 'parallel', 'variation', 'card_number', 'serial_number', 'print_run', 'cert_number'],
   })
 
   // Once the set fields settle, load what's known about that set (latest setHelp, without re-running).
@@ -227,6 +228,7 @@ export function CardForm({
           set_name: setName,
           insert_name: insertName,
           parallel,
+          variation,
           card_number: cardNumber,
           serial_number: /^\d+$/.test(serial.trim()) ? Number(serial.trim()) : null,
           is_graded: isGraded,
@@ -600,6 +602,14 @@ export function CardForm({
             numbering={cardNumbering(printRun, unnumbered)}
             onPick={pickParallel}
           />
+          <Field
+            label="Variation"
+            htmlFor="variation"
+            warning={fieldNotes.variation}
+            hint="Short print with a different photo, blank for the regular card: SP Image Variation, Golden Mirror"
+          >
+            {textInput('variation', { list: 'variation', ...NAME_INPUT })}
+          </Field>
           <div className="flex flex-col gap-1">
             <span className="text-[13px] font-medium text-ink-400">Serial numbered</span>
             <div className="flex items-center gap-2">

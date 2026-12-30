@@ -4,6 +4,7 @@ import { distinctValues } from './collection'
 
 const DEFAULT_SPORTS = ['Baseball', 'Basketball', 'Football', 'Hockey', 'Soccer']
 const DEFAULT_GRADERS = ['PSA', 'BGS', 'SGC', 'CGC']
+const DEFAULT_VARIATIONS = ['Image Variation', 'SP Image Variation', 'SSP Image Variation']
 const DEFAULT_CONDITIONS = ['Mint', 'Near Mint', 'Excellent', 'Very Good', 'Good', 'Poor']
 
 function merge(own: string[], defaults: string[]): string[] {
@@ -19,6 +20,7 @@ export function buildSuggestions(cards: Card[]): Suggestions {
     set_name: distinctValues(cards, 'set_name'),
     insert_name: distinctValues(cards, 'insert_name'),
     parallel: distinctValues(cards, 'parallel'),
+    variation: merge(distinctValues(cards, 'variation'), DEFAULT_VARIATIONS),
     team: distinctValues(cards, 'team'),
     sport: merge(distinctValues(cards, 'sport'), DEFAULT_SPORTS),
     grade_company: merge(distinctValues(cards, 'grade_company'), DEFAULT_GRADERS),

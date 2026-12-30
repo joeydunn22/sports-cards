@@ -12,6 +12,8 @@ export type CardFormValues = {
   team: string
   insert_name: string
   parallel: string
+  /** Short print or image variation; blank for the regular card. */
+  variation: string
   is_rookie: boolean
   is_first_bowman: boolean
   is_auto: boolean
@@ -42,6 +44,7 @@ export const emptyCardForm: CardFormValues = {
   team: '',
   insert_name: '',
   parallel: '',
+  variation: '',
   is_rookie: false,
   is_first_bowman: false,
   is_auto: false,
@@ -107,6 +110,7 @@ export const cardFormSchema = z
     team: z.string(),
     insert_name: z.string(),
     parallel: z.string(),
+    variation: z.string(),
     is_rookie: z.boolean(),
     is_first_bowman: z.boolean(),
     is_auto: z.boolean(),
@@ -157,6 +161,7 @@ export function toCardInput(v: CardFormValues): CardInput {
     team: text(v.team),
     insert_name: text(v.insert_name),
     parallel: text(v.parallel),
+    variation: text(v.variation),
     is_rookie: v.is_rookie,
     is_first_bowman: v.is_first_bowman,
     is_auto: v.is_auto,
@@ -190,6 +195,7 @@ export function fromCard(card: Card): CardFormValues {
     team: str(card.team),
     insert_name: str(card.insert_name),
     parallel: str(card.parallel),
+    variation: str(card.variation),
     is_rookie: card.is_rookie,
     is_first_bowman: card.is_first_bowman,
     is_auto: card.is_auto,

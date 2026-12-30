@@ -88,9 +88,9 @@ export function CardList({ table }: { table: CardTableInstance }) {
                 <p className="truncate text-[13px] text-ink-400">
                   {card.year} {card.set_name} <span className="text-ink-600">#{card.card_number}</span>
                 </p>
-                {(card.insert_name || card.parallel) && (
+                {(card.insert_name || card.parallel || card.variation) && (
                   <p className="truncate text-[13px] text-ink-300">
-                    {[card.insert_name, card.parallel].filter(Boolean).join(' · ')}
+                    {[card.insert_name, card.parallel, card.variation].filter(Boolean).join(' · ')}
                   </p>
                 )}
                 <div className="mt-1.5 empty:hidden">

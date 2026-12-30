@@ -13,6 +13,7 @@ export const FLAG_FILTERS = {
   is_auto: 'Auto',
   is_relic: 'Relic',
   is_graded: 'Graded',
+  variation: 'Variation / SP',
   numbered: 'Numbered',
   glare: 'Needs better photo',
 } as const
@@ -37,6 +38,7 @@ export function isSold(card: Card): boolean {
 }
 
 function hasFlag(card: Card, flag: FlagFilter): boolean {
+  if (flag === 'variation') return Boolean(card.variation)
   if (flag === 'numbered') return card.print_run != null
   if (flag === 'glare') return [card.front_image_path, card.back_image_path].some((path) => path && isGlarePhoto(path))
   return card[flag]
@@ -76,7 +78,7 @@ export function countActiveFilters(filters: CardFilters): number {
 }
 
 /** Unique non-empty values of a text field, case-insensitive, first spelling wins. */
-export function distinctValues(cards: Card[], field: FilterField | 'grade_company' | 'raw_condition'): string[] {
+export function distinctValues(cards: Card[], field: FilterField | 'variation' | 'grade_company' | 'raw_condition'): string[] {
   const seen = new Map<string, string>()
   for (const card of cards) {
     const value = card[field]?.trim()

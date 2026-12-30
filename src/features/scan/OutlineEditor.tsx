@@ -2,7 +2,7 @@ import { useRef, useState, type MouseEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { buttonSecondary } from '../../components/ui'
 import { findAtInBackground } from '../../lib/backgroundTouchUp'
-import { containsPoint, orderOutlines, type Outline } from '../../lib/cardFinder'
+import { containsPoint, orderOutlines, savedArea, type Outline } from '../../lib/cardFinder'
 import type { Point, Quad } from '../../lib/photoEdit'
 import { imagePixels } from '../../lib/photos'
 import { CornerHandles } from '../cards/CornerHandles'
@@ -38,7 +38,7 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
     if (!image || finding) return
     const rect = image.getBoundingClientRect()
     const p = { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }
-    const hit = outlines.find(({ quad }) => containsPoint(quad, p))
+    const hit = outlines.find((o) => containsPoint(o.quad, p)) ?? outlines.find((o) => containsPoint(savedArea(o), p))
     if (hit) return setSelected(hit === selected ? null : hit)
     // A tap beside a selected card is most likely meant to let go of it.
     if (at >= 0 && !single) return setSelected(null)
@@ -71,10 +71,10 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
         <img ref={imageRef} src={url} alt="" className="block w-full" draggable={false} />
         <button type="button" aria-label="Tap a missed card to add it" onClick={tap} className="absolute inset-0 size-full cursor-pointer" />
         <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 1 1" preserveAspectRatio="none">
-          {outlines.map(({ quad }, i) => (
+          {outlines.map((outline, i) => (
             <polygon
               key={i}
-              points={quad.map((p) => `${p.x},${p.y}`).join(' ')}
+              points={savedArea(outline).map((p) => `${p.x},${p.y}`).join(' ')}
               className={i === at ? 'fill-accent-400/25 stroke-accent-300' : 'fill-accent-400/10 stroke-accent-400'}
               strokeWidth={i === at ? 3 : 2}
               vectorEffect="non-scaling-stroke"
@@ -99,7 +99,7 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
         {at >= 0 && (
           <CornerHandles
             photo={imageRef}
-            quad={outlines[at].quad}
+            quad={savedArea(outlines[at])}
             onChange={drag}
             onRelease={() => onChange(orderOutlines(outlines))}
           />

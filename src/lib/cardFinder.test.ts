@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Pixels } from './cardDetect'
-import { containsPoint, findCardAt, findCardOutlines, type Outline } from './cardFinder'
+import { areaRound, containsPoint, findCardAt, findCardOutlines, type Outline } from './cardFinder'
 import type { Point, Quad } from './photoEdit'
 
 type Colour = [number, number, number]
@@ -138,6 +138,21 @@ describe('findCardOutlines', () => {
 
   it('finds nothing in bare carpet', () => {
     expect(findCardOutlines(scene([], 200).photo)).toEqual([])
+  })
+})
+
+describe('areaRound', () => {
+  it('takes in everything found, so a wrong edge never cuts into the card', () => {
+    const holder: Quad = [{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.2 }, { x: 0.6, y: 0.8 }, { x: 0.2, y: 0.8 }]
+    const wide: Quad = [{ x: 0.15, y: 0.25 }, { x: 0.55, y: 0.25 }, { x: 0.55, y: 0.75 }, { x: 0.15, y: 0.75 }]
+    const [tl, , br] = areaRound([holder, wide], 1000, 1000, 0)
+    expect([tl.x, tl.y, br.x, br.y].map((v) => +v.toFixed(3))).toEqual([0.15, 0.2, 0.6, 0.8])
+  })
+
+  it('is saved with every card found, with its holder inside', () => {
+    const { photo } = scene([{ cx: W / 2, cy: H / 2 }], 480)
+    const [{ holder, keep }] = findCardOutlines(photo)
+    for (const p of holder) expect(containsPoint(keep!, p)).toBe(true)
   })
 })
 

@@ -18,6 +18,7 @@ const base: Omit<Card, 'id' | 'player' | 'year' | 'set_name' | 'card_number'> = 
   team: null,
   insert_name: null,
   parallel: null,
+  variation: null,
   is_rookie: false,
   is_first_bowman: false,
   is_auto: false,
@@ -112,6 +113,10 @@ export const demoScans: CardScan[] = [
     ...reading, triage: 'lookup', player: 'Julio Rodríguez', year: '2023', set_name: 'Topps Chrome', card_number: '44', uncertain_fields: ['year'],
     check: { kind: 'conflict', by: 'cardsight', fields: ['year'], note: 'CardSight says this is 2022 Topps Chrome #44 Julio Rodríguez.' },
     cardsight: { kind: 'differs', fields: ['year'], note: 'CardSight says this is 2022 Topps Chrome #44 Julio Rodríguez.' },
+  }),
+  scan('s10', 'ready', {
+    ...reading, triage: 'ready', player: 'Aaron Judge', year: '2025', set_name: 'Topps Chrome', card_number: '99', team: 'New York Yankees', back_code: '104560',
+    back: { kind: 'variation', code: '104560', name: 'SP Image Variation', note: 'From the code on the back (104560): Base image variation Refractors (SP).', source_url: 'https://www.rorzcards.com/cmp-code-lookup/2025/topps-chrome/' },
   }),
   scan('s7', 'ready', { ...reading, triage: 'ready', player: 'Billy Hamilton', year: '2011', set_name: 'Bowman Chrome Draft', card_number: 'BDPP71', team: 'CIN', serial_number: 12, print_run: 25, is_graded: true, grade_company: 'PSA', grade: '10', cert_number: '12345678' }),
 ]

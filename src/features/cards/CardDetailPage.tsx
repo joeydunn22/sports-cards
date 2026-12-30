@@ -37,7 +37,7 @@ export function CardDetailPage() {
   }
 
   const colors = teamColors(card.team, card)
-  const version = [card.insert_name, card.parallel].filter(Boolean).join(' · ')
+  const version = [card.insert_name, card.parallel, card.variation].filter(Boolean).join(' · ')
   const step = (by: number) => (order && at >= 0 ? order[at + by] : undefined)
   const prev = step(-1)
   const next = step(1)
@@ -137,6 +137,7 @@ function Details({ card }: { card: Card }) {
     ['Card #', card.card_number],
     ['Insert', card.insert_name || 'Base'],
     ['Parallel', card.parallel || 'Base'],
+    ['Variation', card.variation],
     ['Numbered', formatSerial(card.serial_number, card.print_run) || null],
     ['Team', card.team],
     ['Sport', card.sport],

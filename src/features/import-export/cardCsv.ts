@@ -10,6 +10,7 @@ export const CSV_COLUMNS = [
   'set_name',
   'insert_name',
   'parallel',
+  'variation',
   'card_number',
   'sport',
   'team',

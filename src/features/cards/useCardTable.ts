@@ -39,6 +39,12 @@ const columns = helper.columns([
     sortFn: 'text',
     sortUndefined: 'last',
   }),
+  helper.accessor((c) => c.variation ?? undefined, {
+    id: 'variation',
+    header: 'Variation',
+    sortFn: 'text',
+    sortUndefined: 'last',
+  }),
   helper.accessor('card_number', { header: '#', sortFn: 'alphanumeric' }),
   helper.accessor('sport', { header: 'Sport', sortFn: 'text' }),
   helper.accessor((c) => c.team ?? undefined, { id: 'team', header: 'Team', sortFn: 'text', sortUndefined: 'last' }),

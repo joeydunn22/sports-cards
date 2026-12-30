@@ -7,6 +7,7 @@ type TitleFields = Partial<Pick<
   | 'set_name'
   | 'insert_name'
   | 'parallel'
+  | 'variation'
   | 'player'
   | 'card_number'
   | 'serial_number'
@@ -36,6 +37,7 @@ export function cardTitle(card: TitleFields): string {
     card.set_name,
     card.insert_name,
     card.parallel,
+    card.variation,
     card.player,
     card.card_number && `#${cleanCardNumber(card.card_number)}`,
     formatSerial(card.serial_number, card.print_run),

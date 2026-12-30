@@ -1,7 +1,7 @@
 import { findInBackground, touchUpInBackground } from './backgroundTouchUp'
 import { padBox, type Box, type Pixels } from './cardDetect'
-import { FIND_MAX, quadBox, type Outline } from './cardFinder'
-import type { Quad } from './photoEdit'
+import { FIND_MAX, quadBox, savedArea, type Outline } from './cardFinder'
+import { insetQuad, type Point, type Quad } from './photoEdit'
 
 /**
  * Photo handling in the browser: decoding camera photos, finding cards in them, and cutting each card
@@ -31,16 +31,21 @@ const STRAIGHTEN_MAX_EDGE = 2000
 
 export type Side = 'front' | 'back'
 
-export type PhotoMarks = { flat?: boolean; auto?: boolean; glare?: boolean }
+export type PhotoMarks = { whole?: boolean; flat?: boolean; auto?: boolean; glare?: boolean }
 
 export function photoPath(userId: string, photoId: string, side: Side, ext: 'webp' | 'jpg', marks: PhotoMarks = {}): string {
-  const { flat, auto, glare } = marks
-  return `${userId}/${photoId}-${side}${flat ? '-flat' : ''}${auto ? '-auto' : ''}${glare ? '-glare' : ''}.${ext}`
+  const { whole, flat, auto, glare } = marks
+  return `${userId}/${photoId}-${side}${whole ? '-whole' : ''}${flat ? '-flat' : ''}${auto ? '-auto' : ''}${glare ? '-glare' : ''}.${ext}`
 }
 
 /** The unedited copy the AI reads, kept while the card is in the inbox. */
 export function rawPhotoPath(userId: string, photoId: string, side: Side, ext: 'webp' | 'jpg'): string {
   return `${userId}/${photoId}-${side}-raw.${ext}`
+}
+
+/** Was this photo made again from the AI's copy, whole and the right way up? */
+export function isWholePhoto(path: string): boolean {
+  return /-whole(-flat)?(-auto)?(-glare)?\.\w+$/.test(path)
 }
 
 /** Was this photo saved already straightened to the card? */
@@ -63,6 +68,12 @@ export function isGlarePhoto(path: string): boolean {
  * Not much later than the release, or cards checked since would come up again.
  */
 export const UPRIGHT_SINCE = Date.parse('2026-12-30T19:27:00Z')
+
+/**
+ * When photos started being saved with the holder round the card. Cards that were in the inbox before then get
+ * their photos made again from the AI's copy, since some were cut into the card.
+ */
+export const WHOLE_SINCE = Date.parse('2026-12-30T19:37:00Z')
 
 /** A card's photos have all been touched up already: it can skip the touch-up page. */
 export function photosDone(front: string | null, back: string | null): boolean {
@@ -134,19 +145,20 @@ async function encode(c: HTMLCanvasElement, quality: number): Promise<EncodedIma
 export type CardCrop = PhotoMarks & { photo: EncodedImage; thumb: EncodedImage }
 
 /**
- * Cuts one card out of the full-resolution photo along its outline, flattened upright so no background is left,
- * and fixes the lighting. Makes the stored photo plus a thumbnail. `turn`: quarter turns clockwise to put it upright.
+ * Cuts one card out of the full-resolution photo with its holder, flattened upright, and fixes the lighting. Makes the stored photo plus a thumbnail. `turn`: quarter turns clockwise to put it upright.
  */
-export async function cropCard(img: HTMLImageElement, { quad }: Pick<Outline, 'quad'>, turn = 0): Promise<CardCrop> {
-  const box = padBox(quadBox(quad), STRAIGHTEN_MARGIN)
+export async function cropCard(img: HTMLImageElement, found: Outline, turn = 0): Promise<CardCrop> {
+  const area = savedArea(found)
+  const box = padBox(quadBox(area), STRAIGHTEN_MARGIN)
+  const inBox = (p: Point) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })
   // Starting from another corner turns the flattened card.
-  const corners = quad.map((_, i) => quad[(i - turn + 4) % 4])
-  const outline = corners.map((p) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })) as Quad
+  const outline = area.map((_, i) => inBox(area[(i - turn + 4) % 4])) as Quad
   const card = cut(img, box, STRAIGHTEN_MAX_EDGE)
   const cardPixels = canvasPixels(card)
   releaseCanvas(card)
   const { pixels, glare } = await touchUpInBackground(cardPixels, {
     outline,
+    card: found.keep && (found.quad.map(inBox) as Quad),
     maxEdge: PHOTO_MAX_EDGE,
   })
   const flat = drawPixels(pixels)
@@ -155,9 +167,29 @@ export async function cropCard(img: HTMLImageElement, { quad }: Pick<Outline, 'q
   return crop
 }
 
+/** How much of the AI's copy is table and holder, each side, about: the light isn't measured there. */
+const ROUND_CARD = 0.12
+
+/** A photo to keep made from all of the AI's unedited copy, turned upright: for photos that were cut too tight. */
+export async function wholePhoto(raw: Blob, turn: number): Promise<CardCrop> {
+  const img = await loadImage(raw)
+  const whole = turned(cut(img, { x: 0, y: 0, w: 1, h: 1 }), turn)
+  releaseImage(img)
+  const { pixels, glare } = await touchUpInBackground(canvasPixels(whole), {
+    flat: true,
+    card: insetQuad(ROUND_CARD),
+    maxEdge: PHOTO_MAX_EDGE,
+  })
+  releaseCanvas(whole)
+  const canvas = drawPixels(pixels)
+  const crop = await finishPhoto(canvas, { whole: true, flat: true, auto: true, glare })
+  releaseCanvas(canvas)
+  return crop
+}
+
 /** One card straight from the photo for the AI, with all of its holder (a slab's label): no straightening or color changes, only turned upright. */
-export async function cropRaw(img: HTMLImageElement, { quad, holder }: Outline, turn = 0): Promise<EncodedImage> {
-  const card = turned(cut(img, padBox(quadBox([...quad, ...holder]), RAW_MARGIN), RAW_MAX_EDGE), turn)
+export async function cropRaw(img: HTMLImageElement, { quad, holder, keep = quad }: Outline, turn = 0): Promise<EncodedImage> {
+  const card = turned(cut(img, padBox(quadBox([...quad, ...holder, ...keep]), RAW_MARGIN), RAW_MAX_EDGE), turn)
   const raw = await encode(card, 0.9)
   releaseCanvas(card)
   return raw
