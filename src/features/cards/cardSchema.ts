@@ -15,6 +15,7 @@ export type CardFormValues = {
   /** Short print or image variation; blank for the regular card. */
   variation: string
   is_rookie: boolean
+  is_first_bowman: boolean
   is_auto: boolean
   is_relic: boolean
   serial_number: string
@@ -32,7 +33,7 @@ export type CardFormValues = {
   sold_date: string
 }
 
-export const FLAG_FIELDS = ['is_rookie', 'is_auto', 'is_relic', 'is_graded'] as const
+export const FLAG_FIELDS = ['is_rookie', 'is_first_bowman', 'is_auto', 'is_relic', 'is_graded'] as const
 
 export const emptyCardForm: CardFormValues = {
   player: '',
@@ -45,6 +46,7 @@ export const emptyCardForm: CardFormValues = {
   parallel: '',
   variation: '',
   is_rookie: false,
+  is_first_bowman: false,
   is_auto: false,
   is_relic: false,
   serial_number: '',
@@ -110,6 +112,7 @@ export const cardFormSchema = z
     parallel: z.string(),
     variation: z.string(),
     is_rookie: z.boolean(),
+    is_first_bowman: z.boolean(),
     is_auto: z.boolean(),
     is_relic: z.boolean(),
     serial_number: positiveInt,
@@ -160,6 +163,7 @@ export function toCardInput(v: CardFormValues): CardInput {
     parallel: text(v.parallel),
     variation: text(v.variation),
     is_rookie: v.is_rookie,
+    is_first_bowman: v.is_first_bowman,
     is_auto: v.is_auto,
     is_relic: v.is_relic,
     serial_number: int(v.serial_number),
@@ -193,6 +197,7 @@ export function fromCard(card: Card): CardFormValues {
     parallel: str(card.parallel),
     variation: str(card.variation),
     is_rookie: card.is_rookie,
+    is_first_bowman: card.is_first_bowman,
     is_auto: card.is_auto,
     is_relic: card.is_relic,
     serial_number: str(card.serial_number),

@@ -34,11 +34,24 @@ describe('readingRow', () => {
     expect(readingRow(reading, saved)).toMatchObject({ first_wrong: [], final_wrong: [] })
   })
 
+  it('judges 1st Bowman only when the AI was asked for it', () => {
+    const first = { ...saved, is_first_bowman: true }
+    expect(readingRow(reading, first)?.first_wrong).toEqual([])
+    expect(readingRow({ ...reading, is_first_bowman: false }, first)?.first_wrong).toEqual(['is_first_bowman'])
+  })
+
   it('separates the first reading from what the second look fixed', () => {
     const wrong = { ...reading, set_name: 'Topps', parallel: '' }
     const row = readingRow({ ...wrong, lookup: { fields: { ...wrong, set_name: 'Topps Chrome' } } }, saved)
     expect(row?.first_wrong).toEqual(['set_name', 'parallel'])
     expect(row?.final_wrong).toEqual(['parallel'])
+  })
+
+  it('judges the slab’s label only on readings that covered it', () => {
+    const slab = { ...saved, is_graded: true, grade_company: 'PSA', grade: '10', cert_number: '48804668' }
+    expect(readingRow(reading, slab)?.first_wrong).toEqual([])
+    const read = { ...reading, is_graded: true, grade_company: 'PSA', grade: '10', cert_number: '48804666' }
+    expect(readingRow(read, slab)?.first_wrong).toEqual(['cert_number'])
   })
 
   it('keeps none of CardSight’s data', () => {

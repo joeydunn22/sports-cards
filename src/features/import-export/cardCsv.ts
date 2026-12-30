@@ -15,6 +15,7 @@ export const CSV_COLUMNS = [
   'sport',
   'team',
   'is_rookie',
+  'is_first_bowman',
   'is_auto',
   'is_relic',
   'serial_number',
@@ -101,10 +102,16 @@ export function parseCardsCsv(text: string): ImportResult {
     if (!parsed.success) messages.push(...parsed.error.issues.map((i) => i.message))
 
     const id = raw.id || null
+    const input = () => {
+      const card = toCardInput(values)
+      // An export from before 1st Bowman existed says nothing about it, so it mustn't clear the saved label.
+      if (!columns.includes('is_first_bowman')) delete card.is_first_bowman
+      return card
+    }
     if (id && !UUID.test(id)) messages.push(`id "${id}" isn't valid (leave it blank for new cards)`)
 
     if (messages.length) errors.push({ line, messages })
-    else rows.push({ line, id, input: toCardInput(values) })
+    else rows.push({ line, id, input: input() })
   })
 
   return { rows, errors, fatal: null }

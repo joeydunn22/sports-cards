@@ -18,6 +18,7 @@ export function makeCard(overrides: Partial<Card> = {}): Card {
     parallel: null,
     variation: null,
     is_rookie: false,
+    is_first_bowman: false,
     is_auto: false,
     is_relic: false,
     serial_number: null,

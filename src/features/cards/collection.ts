@@ -9,6 +9,7 @@ export type FilterField = (typeof FILTER_FIELDS)[number]
 
 export const FLAG_FILTERS = {
   is_rookie: 'RC',
+  is_first_bowman: '1st Bowman',
   is_auto: 'Auto',
   is_relic: 'Relic',
   is_graded: 'Graded',
@@ -17,6 +18,9 @@ export const FLAG_FILTERS = {
   glare: 'Needs better photo',
 } as const
 export type FlagFilter = keyof typeof FLAG_FILTERS
+
+/** Picked together, these show cards with either one: rookies and 1st Bowmans in one list. Other flags must all fit. */
+const EITHER: FlagFilter[] = ['is_rookie', 'is_first_bowman']
 
 export type Ownership = 'owned' | 'sold' | 'all'
 
@@ -48,6 +52,8 @@ export function filterCards(
 ): Card[] {
   // A filter saved before a flag was retired (Patch) is ignored.
   const flags = filters.flags.filter((flag) => flag in FLAG_FILTERS)
+  const either = flags.filter((flag) => EITHER.includes(flag))
+  const all = flags.filter((flag) => !EITHER.includes(flag))
   const fieldEntries = Object.entries(filters.fields).filter(([, value]) => value) as [FilterField, string][]
 
   const matches = cards.filter((card) => {
@@ -57,10 +63,8 @@ export function filterCards(
     for (const [field, value] of fieldEntries) {
       if ((card[field] ?? '').toLowerCase() !== value.toLowerCase()) return false
     }
-    for (const flag of flags) {
-      if (!hasFlag(card, flag)) return false
-    }
-    return true
+    if (either.length && !either.some((flag) => hasFlag(card, flag))) return false
+    return all.every((flag) => hasFlag(card, flag))
   })
   return found ? matches.sort((a, b) => found.scores.get(a.id)! - found.scores.get(b.id)!) : matches
 }

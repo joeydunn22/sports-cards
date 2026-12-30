@@ -124,7 +124,8 @@ Card attributes live as columns on `cards`. Do **not** create separate set or pl
 | card_number | text | ✓ | text, because numbers can look like "RC-12" or "BDC-150" |
 | sport | text | ✓ | free text with autocomplete; no enum |
 | team | text | | |
-| is_rookie | boolean | ✓ | default false |
+| is_rookie | boolean | ✓ | default false; true rookie cards only |
+| is_first_bowman | boolean | ✓ | default false; a player's 1st Bowman card, separate from RC (a card can be both) |
 | is_auto | boolean | ✓ | default false |
 | is_relic | boolean | ✓ | default false; any memorabilia (jersey, patch, bat, ball). Patch was merged into it on 2026-10-25 at my request |
 | serial_number | int | | the "23" in 23/99 |
@@ -164,7 +165,7 @@ Rules:
 - The form shows inline hints with these examples under the Set, Insert and Parallel fields.
 - Show a soft, non-blocking warning when the Set field contains a likely parallel word (Refractor, or a color such as Silver, Gold, Red, Blue, Green, Orange, Purple or Black). Some real sets contain those words (such as Topps Gold Label), so the user can always dismiss it.
 - Autocomplete for each field draws only from that field's own past values, so a parallel is never suggested as a set.
-- **Card title** (used in lists and for future eBay listings): `{year} {set} {insert} {parallel} {player} #{card_number} {serial}`. Empty parts are skipped, and RC, Auto, Relic (unless the insert name already says it) and the grade are appended where they apply. Example: `2023 Topps Finest Red Refractor Shohei Ohtani #12 3/5`.
+- **Card title** (used in lists and for future eBay listings): `{year} {set} {insert} {parallel} {player} #{card_number} {serial}`. Empty parts are skipped, and RC, 1st Bowman, Auto, Relic (unless the insert name already says it) and the grade are appended where they apply. Example: `2023 Topps Finest Red Refractor Shohei Ohtani #12 3/5`.
 
 ## Security rules (non-negotiable)
 - Row-level security is **enabled on every table**, and every policy is `user_id = auth.uid()`.
@@ -187,7 +188,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 - **Look & feel (2026-10-26, my choice: modern and minimalist):** deep dark with an electric lime accent. Colours come only from the `ink` (warm near-black neutrals) and `accent` (lime) scales in `index.css`; don't use Tailwind's `slate`/`sky`/`emerald`. Success states use the accent; red and amber stay for errors and warnings. Surfaces are filled with hairlines, not bordered boxes; buttons are pills; the phone tab bar floats (Collection · Scan · Add · More). Team colours (`teamColors()`, MLB only for now) are the only other colour: a thin edge on list rows and a wash behind the card screen.
 - **Mobile-first.** Design at 375px width first. Tap targets are at least 44px.
 - **Quick-add flow:** "Save & add another" keeps year, set, insert and sport filled in, because cards are usually entered in batches from one set. The cursor returns to the player field.
-- Booleans (RC, Auto, Relic, Graded) are one-tap toggle chips, not checkboxes buried in the form.
+- Booleans (RC, 1st Bowman, Auto, Relic, Graded) are one-tap toggle chips, not checkboxes buried in the form.
 - Grading fields appear only when Graded is on. Money fields sit in a collapsed "Value" section.
 - Free-text fields use autocomplete drawn from my existing values. A new value is accepted without friction.
 - The Collection screen keeps money out of the way: its summary is cards, players and sets, and the list shows no value or price (most cards have none). Value lives in each card's collapsed Value section until the Phase 3 dashboard. Cards without a photo show no placeholder.
@@ -235,7 +236,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **Quick review deck** (`/scan/review`, "Quick review N ready cards" on the inbox): ready cards one at a time with photos and every field (AI-flagged fields in amber). Swipe right or Save saves it exactly as the full form would (`reviewValues()`); swipe left or Fix opens the form and comes back; Skip moves on. Cards with a blank required field or already in the collection only offer the form (`quickSaveBlocker()`). Saves run in the background. My call: I still check every field, so there's no "Save all" yet; revisit once real scans show how reliable Ready is.
   - **Feel:** a lime check flash and a haptic tick (Android only) on every save; "N this session" in the Add card toast and the deck; Enter on the last form field closes the keyboard.
   - **Card screen:** tapping a card opens a view-first page (big front/back photos to swipe, full-screen pinch zoom, every filled field, Value collapsed); Edit is a button (form at `/cards/:id/edit`). Previous/next arrows follow the list's current filter and sort.
-  - **Collection:** Cards · Sets · Players · Teams views (tap a group to see its cards), one-tap chips (Rookies, Autos, Relics, Numbered, Graded), and saved filters (name them in the filter panel; they're kept on that device).
+  - **Collection:** Cards · Sets · Players · Teams views (tap a group to see its cards), one-tap chips (Rookies, 1st Bowmans, Autos, Relics, Numbered, Graded), and saved filters (name them in the filter panel; they're kept on that device).
   - Not picked this round: undo instead of confirm dialogs, a box/location field (cards aren't organised yet), set completion progress, bulk edit.
 - **Duplicate detection (built 2026-10-04):** `duplicates.ts`. The form flags a card already in the collection; on save, a plain extra copy offers "Add to it" (quantity) and a same serial/cert asks before saving twice. Graded and numbered copies stay separate rows.
 - **Face ID sign-in (built 2026-10-04):** Supabase Auth passkeys (`usePasskeys.ts`); set up from More, used from the login screen. Passkeys are enabled in the dashboard (RP ID `joeydunn22.github.io`, confirmed 2026-10-05). Ask whether setting it up on my iPhone worked.
@@ -265,6 +266,8 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 
 - **Slabs and named relics (2026-12-29, my request after a CGC Authentic Trout "Patches" card was questioned):** the prompt takes a grading company's label as the best source, "Authentic" included. A doubted Relic is settled as yes when the set, insert or parallel says patch, relic, jersey and so on (`relicByName()` in `extraction.ts`); manufactured and commemorative patches keep the doubt.
 
+- **Grading read from the slab (built 2026-12-30, my request):** the scan returns `is_graded`, `grade_company`, `grade` and `cert_number` as fields of their own (before, they only showed up in the AI's notes), so review opens with Graded on and them filled in; the quick review deck shows them too. The form's "Cert / auth #" field appears once Graded is on, and takes letters and dashes. A doubt about them is only flagged on the field: it never costs a search or sends a card to "Needs you". Nothing is looked up online by cert number (my decision, 2026-12-28).
+
 - **CardSight as a second identifier (built 2026-12-28, my request; untested with real cards).** cardsight.ai matches the card's picture against its own catalog while Claude reads what's printed; `cardsight.ts` in the function compares the two.
   - On only while the `CARDSIGHT_API_KEY` Edge Function secret exists; without it nothing is sent there. Free plan: 750 cards a month, hard cap. Over the cap, or if it fails, cards go on with Claude alone and the review page says so.
   - `submit` sends each card's front photo in the background, once (a card read again keeps its answer); `poll` compares. Same card: Claude's doubts about player, year, set and number are settled, saving a second look. Different card: second look with CardSight's candidates; still different goes to "Needs you" with both answers, unless the second look confirmed those fields from a source (then an amber note).
@@ -293,6 +296,11 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **Saved backs from before that** come round once more on More → Touch up photos (`UPRIGHT_SINCE` in `photos.ts`, `savedBackTurn()`), with before/after and a Turn button. Photos already touched up are only turned there.
   - One photo is open at a time and each pair is uploaded before the next is cut, so an iPhone doesn't run out of memory. A failed upload carries on where it stopped. Photos of finished pairs are remembered on the device and left out when picked again.
   - One sport per upload (or Mixed).
+
+- **1st Bowmans apart from rookies (built 2026-12-30, my request):** `is_first_bowman` next to `is_rookie`, shown as "1st Bowman". The Rookies and 1st Bowmans filters work alone, or together show cards with either one; every other flag must fit as well (`EITHER` in `collection.ts`).
+  - The scan reads the "1st Bowman" logo or slab label. A BP/BCP/BD number alone doesn't make a card a 1st Bowman.
+  - Rookies by age: from 2006 on a card needs an RC logo or printed rookie wording; older cards usually have none, so the AI goes by the player's recognized rookie cards and marks RC as a guess to check.
+  - The set checklists don't know about 1st Bowmans; Add card fills the flag only from another saved copy of the same card.
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

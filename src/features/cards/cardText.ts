@@ -13,6 +13,7 @@ type TitleFields = Partial<Pick<
   | 'serial_number'
   | 'print_run'
   | 'is_rookie'
+  | 'is_first_bowman'
   | 'is_auto'
   | 'is_relic'
   | 'is_graded'
@@ -41,6 +42,7 @@ export function cardTitle(card: TitleFields): string {
     card.card_number && `#${cleanCardNumber(card.card_number)}`,
     formatSerial(card.serial_number, card.print_run),
     card.is_rookie && 'RC',
+    card.is_first_bowman && '1st Bowman',
     card.is_auto && 'Auto',
     card.is_relic && !RELIC_WORD.test(card.insert_name ?? '') && 'Relic',
     grade,
