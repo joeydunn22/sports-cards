@@ -219,6 +219,19 @@ function AiStatus({ scan, extraction: e, cost, busy, lookupCost, onReread, onLoo
       {status === 'ready' && e?.cardsight && check?.by !== 'cardsight' && (
         <p className={`${callout} bg-ink-900 text-ink-400`}>{e.cardsight.note}</p>
       )}
+      {status === 'ready' && e?.back && (
+        <p className={`${callout} bg-ink-900 text-ink-400`}>
+          {e.back.note}
+          {e.back.source_url && (
+            <>
+              {' '}
+              <a href={e.back.source_url} target="_blank" rel="noreferrer" className="text-accent-400 underline">
+                Codes by Rorz Cards
+              </a>
+            </>
+          )}
+        </p>
+      )}
       {lookup?.fields && <LookupResult extraction={e!} />}
       {lookup?.error && <p className={`${callout} bg-ink-900 text-ink-400`}>{lookup.error}</p>}
       {read(status) && e?.notes && <p className={`${callout} bg-ink-900 text-ink-300`}>{e.notes}</p>}

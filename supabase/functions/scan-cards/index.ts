@@ -13,6 +13,8 @@
 //     Baseball Cardpedia (free, no AI) into its parallel list and checklist (see cardpedia.ts).
 // A print run read off a card, checked against its set's parallel list, can settle the parallel for free.
 // Baseball sets get their Cardpedia page the first time a card from them is read, before that check.
+// The code on the back of Topps and Bowman baseball cards tells short prints apart (see backCode.ts); each set's
+// list of codes is read from Rorz Cards (free) the first time a card from it is read.
 // Every call's actual cost goes in public.ai_usage, which the app subtracts from the credit balance.
 // Runs as the signed-in user, so row-level security applies to every query.
 import Anthropic from 'npm:@anthropic-ai/sdk'
@@ -29,6 +31,7 @@ import {
   type KnownNames,
 } from './prompt.ts'
 import { cacheHint, entryFromSearch, findSpot, resolveFromCache, type Entry } from './cache.ts'
+import { checkBackCode, CODE_LOOKUP, codeSlugs, parseCodePage, type BackCode, type BackResult, type CodePage } from './backCode.ts'
 import { matchPage, parseSetPage, withCollectorInserts } from './cardpedia.ts'
 import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow, type RainbowNote } from './rainbow.ts'
 import { asConflict, cardSightHint, compare, gaveHint, identify, SPACING_MS, withCardSight, type CardSight } from './cardsight.ts'
@@ -71,6 +74,8 @@ type Reading = Record<string, unknown> & {
   inferred_fields?: string[]
   check?: Check | null
   cardsight?: CardSight
+  /** The code on the back against its set's list: a short print or not (backCode.ts). */
+  back?: BackResult | null
 }
 type ScanWithReading = Scan & { extraction: Reading }
 type UsageRow = {
@@ -452,6 +457,11 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
     if (scan?.status === 'looking_up') lookups.set(scan.id, toLookupUpdate(result, scan.extraction as Reading))
   }
   await importNewSets(supabase, [...lookups.values()].flatMap((l) => (l.answer ? [l.answer] : [])), db)
+  // Short prints, by the code on the back. The second look can move a card to another set, so it's checked again.
+  const codePages = await backCodePages(supabase, [
+    ...checked.values(),
+    ...[...lookups.values()].flatMap((l) => (l.answer ? [l.answer] : [])),
+  ])
 
   for (const result of finished) {
     const scan = byId.get(result.custom_id)
@@ -462,6 +472,7 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
     if (scan.status === 'looking_up') {
       const { update, setParallels, answer } = lookups.get(scan.id)!
       if (answer) {
+        update.extraction.back = checkBackCode((scan.extraction as Reading).back_code, codePages(answer))
         // The second look's answer is checked like the first; what still doesn't fit goes to the collector.
         const { check } = verify(answer, await db.spots(answer), await db.parallels(answer))
         const lookup = update.extraction.lookup as { confirmed?: string[] }
@@ -504,7 +515,7 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
     } else {
       const update = readings.get(scan.id) ?? toScanUpdate(result)
       const reading = checked.get(scan.id)
-      if (reading) update.extraction = reading
+      if (reading) update.extraction = { ...reading, back: checkBackCode(reading.back_code, codePages(reading)) }
       const next = reading ? triage(reading, reading.check) : null
       if (next) update.extraction = { ...update.extraction, triage: next }
       // With automatic lookups off, the card waits in review with a "Check checklist" button instead.
@@ -1058,6 +1069,75 @@ async function insertNamesBySet(supabase: SupabaseClient): Promise<Map<string, s
     bySet.set(key, (bySet.get(key) ?? new Set<string>()).add(name))
   }
   return new Map([...bySet].map(([key, names]) => [key, [...names]]))
+}
+
+// ---- Codes on the back ----
+
+const CODE_HEADERS = { 'User-Agent': 'sports-cards/1.0 (personal card collection app)' }
+/** The lists grow as collectors report codes, so a page is read again after this long. */
+const CODE_PAGE_DAYS = 30
+/** Pages read in one poll, a few at a time. Cards beyond that go unchecked rather than hold up the readings. */
+const MAX_CODE_PAGES = 24
+const CODE_PAGES_AT_ONCE = 4
+
+type CodePageRow = { year: string; slug: string; status: string; codes: BackCode[]; source_url: string | null; fetched_at: string }
+
+/**
+ * The back code lists for these cards' sets, read from Rorz Cards where they aren't stored yet. An extra
+ * check, so nothing here can fail the readings.
+ */
+async function backCodePages(supabase: SupabaseClient, readings: Reading[]): Promise<(reading: Reading) => CodePage[]> {
+  const pages = new Map<string, CodePageRow>()
+  const id = (year: unknown, slug: string) => `${text(year)}/${slug}`
+  try {
+    const wanted = new Map(readings.flatMap((r) => codeSlugs(r).map((slug) => [id(r.year, slug), { year: text(r.year), slug }] as const)))
+    if (wanted.size === 0) return () => []
+    const { data, error } = await supabase
+      .from('back_code_pages')
+      .select('year, slug, status, codes, source_url, fetched_at')
+      .in('year', [...new Set([...wanted.values()].map((w) => w.year))])
+    if (error) throw error
+    for (const row of data as CodePageRow[]) pages.set(id(row.year, row.slug), row)
+    const fresh = Date.now() - CODE_PAGE_DAYS * 24 * 3600_000
+    const todo = [...wanted].filter(([key]) => {
+      const known = pages.get(key)
+      return !known || known.status === 'failed' || Date.parse(known.fetched_at) < fresh
+    })
+    for (let i = 0; i < Math.min(todo.length, MAX_CODE_PAGES); i += CODE_PAGES_AT_ONCE) {
+      const some = todo.slice(i, Math.min(i + CODE_PAGES_AT_ONCE, MAX_CODE_PAGES))
+      const rows = await Promise.all(some.map(([, page]) => fetchCodePage(page)))
+      // A page that can't be reached now keeps what it said before.
+      const news = rows.filter((row) => row.status !== 'failed' || !pages.get(id(row.year, row.slug))?.codes.length)
+      for (const row of news) pages.set(id(row.year, row.slug), row)
+      if (news.length === 0) continue
+      const { error: saveError } = await supabase.from('back_code_pages').upsert(news, { onConflict: 'user_id,year,slug' })
+      if (saveError) console.error('back_code_pages upsert failed', saveError)
+    }
+  } catch (err) {
+    console.error('Back codes skipped', err)
+  }
+  return (reading) =>
+    codeSlugs(reading).flatMap((slug) => {
+      const page = pages.get(id(reading.year, slug))
+      return page?.codes.length ? [{ codes: page.codes, source_url: page.source_url ?? CODE_LOOKUP }] : []
+    })
+}
+
+async function fetchCodePage({ year, slug }: { year: string; slug: string }): Promise<CodePageRow> {
+  const source_url = `${CODE_LOOKUP}${year}/${slug}/`
+  const row = { year, slug, codes: [], source_url, fetched_at: new Date().toISOString() }
+  try {
+    const response = await fetch(source_url, { headers: CODE_HEADERS, signal: AbortSignal.timeout(8_000) })
+    if (response.status === 404) return { ...row, status: 'not_found' }
+    if (!response.ok) throw new Error(`Rorz Cards answered ${response.status}`)
+    const codes = parseCodePage(await response.text())
+    // A page without a single code means its layout changed.
+    if (codes.length === 0) throw new Error(`No codes found on ${source_url}`)
+    return { ...row, status: 'done', codes }
+  } catch (err) {
+    console.error('Back code page not read', err)
+    return { ...row, status: 'failed' }
+  }
 }
 
 // ---- Baseball Cardpedia ----

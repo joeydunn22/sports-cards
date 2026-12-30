@@ -82,6 +82,14 @@ export type Extraction = Reading & {
   check?: Check | null
   /** Compared with the reading as it stands. Dropped once the card is reviewed. */
   cardsight?: CardSight
+  /** The code printed on the back, "?" for digits that couldn't be read. */
+  back_code?: string
+  /** A variation the card or its slab names. */
+  variation?: string
+  /** What makes the AI suspect a short print. */
+  variation_hint?: string
+  /** The back code against its set's list (see supabase/functions/scan-cards/backCode.ts). */
+  back?: { kind: 'variation' | 'maybe' | 'regular' | 'unchecked'; code: string; name?: string; note: string; source_url?: string } | null
   /** What the set's parallel list said about the parallel (see supabase/functions/scan-cards/rainbow.ts). */
   rainbow?: { kind: 'settled' | 'conflict' | 'choices'; was?: string; note: string }
 }
@@ -125,10 +133,25 @@ export function extractionToForm(extraction: Extraction, fallback: CardFormValue
     if (typeof e[field] === 'boolean') values[field] = e[field]
   }
   if (e.is_graded) for (const field of GRADING_FIELDS) values[field] = e[field]?.trim() ?? ''
+  values.variation = variationOf(extraction)
   if (e.is_patch || relicByName(extraction)) values.is_relic = true
   if (e.serial_number !== undefined) values.serial_number = e.serial_number == null ? '' : String(e.serial_number)
   if (e.print_run !== undefined) values.print_run = e.print_run == null ? '' : String(e.print_run)
   return values
+}
+
+/** The short print this card is: by the code on its back, or named on the card itself. */
+function variationOf(e: Extraction): string {
+  return (e.back?.kind === 'variation' ? e.back.name : '') || e.variation?.trim() || ''
+}
+
+/** Why a card may be a short print, for the Variation field; undefined for a regular card. */
+function variationNote(e: Extraction): string | undefined {
+  if (e.back?.kind === 'variation' || e.back?.kind === 'maybe') return e.back.note
+  if (e.variation?.trim()) return 'Named on the card or its label. Check it.'
+  // The regular card's code outweighs an unusual photo.
+  if (e.back?.kind === 'regular' || !e.variation_hint?.trim()) return undefined
+  return `Possible short print, compare it with the regular card: ${e.variation_hint.trim()}`
 }
 
 /** The AI found no serial number and had no doubt about it (after any checklist search). */
@@ -159,6 +182,7 @@ const LABELS: Record<string, string> = {
   set_name: 'Set',
   insert_name: 'Insert',
   parallel: 'Parallel',
+  variation: 'Variation',
   card_number: 'Card #',
   sport: 'Sport',
   team: 'Team',
@@ -187,6 +211,8 @@ function shown(value: unknown): string {
 export function fieldNotes(e: Extraction): FieldNotes {
   const notes = allNotes(e)
   if (relicByName(e)) delete notes.is_relic
+  const variation = variationNote(e)
+  if (variation) notes.variation = variation
   return notes
 }
 

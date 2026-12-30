@@ -98,7 +98,7 @@ supabase/
     scan-cards/    Edge Function: sends inbox photos to Claude as a Message Batch and stores the readings;
                    verify.ts checks every reading against its set's checklist and builds the shortlist
                    for the second look, triage.ts decides which cards get that one second look, rainbow.ts settles a parallel from the
-                   print run, cache.ts settles cards from the card database first, cardsight.ts compares CardSight's identification, pricing.ts logs costs (all
+                   print run, backCode.ts tells short prints by the code on the back, cache.ts settles cards from the card database first, cardsight.ts compares CardSight's identification, pricing.ts logs costs (all
                    tested by Vitest). Also fetches sets' parallel lists (action "parallels"), and reads baseball
                    sets from Baseball Cardpedia (cardpedia.ts: page matching + parsing, tested; action "cardpedia").
                    Deploy with `npx supabase functions deploy scan-cards --use-api` (no Docker needed).
@@ -121,6 +121,7 @@ Card attributes live as columns on `cards`. Do **not** create separate set or pl
 | set_name | text | ✓ | full product name, with no year and no color (see Card identity) |
 | insert_name | text | | named insert or subset within the set; blank means a base card |
 | parallel | text | | color or finish variant; blank means the base version |
+| variation | text | | short print or image variation (SP Image Variation, Golden Mirror); blank means the regular card |
 | card_number | text | ✓ | text, because numbers can look like "RC-12" or "BDC-150" |
 | sport | text | ✓ | free text with autocomplete; no enum |
 | team | text | | |
@@ -165,7 +166,7 @@ Rules:
 - The form shows inline hints with these examples under the Set, Insert and Parallel fields.
 - Show a soft, non-blocking warning when the Set field contains a likely parallel word (Refractor, or a color such as Silver, Gold, Red, Blue, Green, Orange, Purple or Black). Some real sets contain those words (such as Topps Gold Label), so the user can always dismiss it.
 - Autocomplete for each field draws only from that field's own past values, so a parallel is never suggested as a set.
-- **Card title** (used in lists and for future eBay listings): `{year} {set} {insert} {parallel} {player} #{card_number} {serial}`. Empty parts are skipped, and RC, 1st Bowman, Auto, Relic (unless the insert name already says it) and the grade are appended where they apply. Example: `2023 Topps Finest Red Refractor Shohei Ohtani #12 3/5`.
+- **Card title** (used in lists and for future eBay listings): `{year} {set} {insert} {parallel} {variation} {player} #{card_number} {serial}`. Empty parts are skipped, and RC, 1st Bowman, Auto, Relic (unless the insert name already says it) and the grade are appended where they apply. Example: `2023 Topps Finest Red Refractor Shohei Ohtani #12 3/5`.
 
 ## Security rules (non-negotiable)
 - Row-level security is **enabled on every table**, and every policy is `user_id = auth.uid()`.
@@ -301,6 +302,11 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - The scan reads the "1st Bowman" logo or slab label. A BP/BCP/BD number alone doesn't make a card a 1st Bowman.
   - Rookies by age: from 2006 on a card needs an RC logo or printed rookie wording; older cards usually have none, so the AI goes by the player's recognized rookie cards and marks RC as a guess to check.
   - The set checklists don't know about 1st Bowmans; Add card fills the flag only from another saved copy of the same card.
+
+- **Short prints (built 2026-12-30, my request):** unnumbered image variations go in their own `variation` field, never in Insert or Parallel. "Variation / SP" is a filter, and the CSV has the column.
+  - **Codes:** Topps and Bowman print a code at the end of the legal text on the back ("CODE#CMP104426"); variations usually have a different one. The AI reads it (`back_code`, ? for unclear digits) and `backCode.ts` in the function looks it up in the set's list, read from Rorz Cards (rorzcards.com, CC BY 4.0: keep the credit link on the review page) into `back_code_pages`, again after 30 days. Baseball from 2012 on.
+  - A code one digit off counts as the regular card, or asks me to check; it never makes a card a variation by itself. An unreadable or unlisted code says "Not checked for a short print".
+  - **Other brands:** the AI only leaves a hint when the photo looks unusual (`variation_hint`), shown as an amber note under Variation; it never fills the field.
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

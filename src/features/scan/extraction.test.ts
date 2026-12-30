@@ -272,3 +272,27 @@ describe('a graded card', () => {
     expect(extractionToForm(raw, emptyCardForm)).toMatchObject({ is_graded: false, grade_company: '', cert_number: '' })
   })
 })
+
+describe('a short print', () => {
+  const reading = { player: 'Aaron Judge', is_rookie: false }
+
+  it('fills Variation from the code on the back, and says so', () => {
+    const e = { ...reading, back: { kind: 'variation' as const, code: '104560', name: 'SP Image Variation', note: 'From the code on the back.' } }
+    expect(extractionToForm(e, emptyCardForm).variation).toBe('SP Image Variation')
+    expect(fieldNotes(e).variation).toMatch(/code on the back/)
+  })
+
+  it('only asks for a look when the code or the photo leaves a doubt', () => {
+    const maybe = { ...reading, back: { kind: 'maybe' as const, code: '104568', note: 'Could be an SP.' } }
+    const hint = { ...reading, variation_hint: 'He is in street clothes.' }
+    for (const e of [maybe, hint]) {
+      expect(extractionToForm(e, emptyCardForm).variation).toBe('')
+      expect(fieldNotes(e).variation).toBeTruthy()
+    }
+  })
+
+  it('trusts the regular card’s code over an unusual photo', () => {
+    const e = { ...reading, variation_hint: 'In the dugout.', back: { kind: 'regular' as const, code: '104426', note: 'Not a short print.' } }
+    expect(fieldNotes(e).variation).toBeUndefined()
+  })
+})

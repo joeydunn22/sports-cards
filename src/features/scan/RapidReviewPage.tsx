@@ -248,6 +248,7 @@ function Readout({ scan, values: v }: { scan: CardScan; values: CardFormValues }
         ))}
       </dl>
       {extraction?.notes && <p className="mt-3 text-sm text-ink-400">{extraction.notes}</p>}
+      {extraction?.back?.kind === 'unchecked' && <p className="mt-3 text-sm text-ink-400">{extraction.back.note}</p>}
     </section>
   )
 }

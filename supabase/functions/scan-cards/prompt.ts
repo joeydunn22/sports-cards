@@ -44,13 +44,16 @@ export const EXTRACTION_SCHEMA = {
     grade_company: { type: 'string' },
     grade: { type: 'string' },
     cert_number: { type: 'string' },
+    back_code: { type: 'string' },
+    variation: { type: 'string' },
+    variation_hint: { type: 'string' },
     inferred_fields: { type: 'array', items: { type: 'string', enum: FIELDS } },
     uncertain_fields: { type: 'array', items: { type: 'string', enum: FIELDS } },
     needs_lookup: { type: 'boolean' },
     retake: { type: 'string' },
     notes: { type: 'string' },
   },
-  required: [...FIELDS, 'inferred_fields', 'uncertain_fields', 'needs_lookup', 'retake', 'notes'],
+  required: [...FIELDS, 'back_code', 'variation', 'variation_hint', 'inferred_fields', 'uncertain_fields', 'needs_lookup', 'retake', 'notes'],
   additionalProperties: false,
 }
 
@@ -86,6 +89,11 @@ Other fields:
 - grade_company: the company on the slab's label, by its usual initials (PSA, BGS, SGC, CGC). "" when not graded.
 - grade: only the card's overall grade, such as "10", "9.5" or "Authentic", without words like "Gem Mint". "" when not graded.
 - cert_number: the certification number printed on the slab's label, every digit and any letters, dashes or leading zeros as printed; it is not the card number or the card's serial number. "" when not graded or when no part of it can be read. If you can't read all of it for certain, mark cert_number uncertain, but never set needs_lookup or ask for a retake over grade_company, grade or cert_number: the collector has the slab in hand.
+
+Short prints and image variations share the regular card's number but show a different photo or detail. They are neither an insert nor a parallel, so never put them in those fields:
+- back_code: Topps and Bowman print a code at the very end of the tiny legal text on the back, after "CODE#CMP", such as "104426". Give its digits, with ? for every digit you can't make out; don't guess one, a wrong digit is worse than a ?. Use "" when there is no such code or no photo of the back.
+- variation: the variation's name, only when the card itself or a slab's label states it, such as "Image Variation" or "Nickname Variation". Otherwise "".
+- variation_hint: "" for almost every card. Only when something concrete suggests a variation (street clothes or a suit, a dugout or off-field scene, a nickname in place of the name, a throwback uniform the set doesn't normally use), one short sentence saying what. An action shot, a celebration or a portrait alone is normal for a regular card.
 
 Some cards are sealed in a slab from a grading company (PSA, BGS, SGC, CGC and others). The company examined the card in hand, so its label is the best source there is: take what it states (year, set, insert, parallel, player, card number, autograph, memorabilia) as read from the card, and don't mark those fields uncertain unless the label is hard to read or the card plainly contradicts it. "Authentic" instead of a number grade means the card was verified as genuine; it is not a reason for doubt. Labels abbreviate and run names together, so still split them into set_name, insert_name and parallel by the rules above. A serial number that fits a known print run of that set is further confirmation. The grade and cert number have their own fields, so don't repeat them in notes.
 
