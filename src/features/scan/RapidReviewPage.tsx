@@ -214,6 +214,9 @@ function Readout({ scan, values: v }: { scan: CardScan; values: CardFormValues }
     ['Card #', v.card_number, notes.card_number],
     ['Insert', v.insert_name || 'Base', notes.insert_name],
     ['Parallel', v.parallel || 'Base', notes.parallel],
+    ...(v.variation || notes.variation
+      ? [['Variation', v.variation || 'Not sure', notes.variation] as [string, string, string?]]
+      : []),
     ['Numbered', serial || 'No', notes.serial_number ?? notes.print_run],
     ['Team', v.team, notes.team],
     ['Sport', v.sport, notes.sport],

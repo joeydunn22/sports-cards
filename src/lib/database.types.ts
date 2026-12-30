@@ -190,6 +190,7 @@ export type Database = {
           is_relic: boolean
           is_rookie: boolean
           parallel: string | null
+          variation: string | null
           photos_checked_at: string | null
           player: string
           print_run: number | null
@@ -223,6 +224,7 @@ export type Database = {
           is_relic?: boolean
           is_rookie?: boolean
           parallel?: string | null
+          variation?: string | null
           photos_checked_at?: string | null
           player: string
           print_run?: number | null
@@ -256,6 +258,7 @@ export type Database = {
           is_relic?: boolean
           is_rookie?: boolean
           parallel?: string | null
+          variation?: string | null
           photos_checked_at?: string | null
           player?: string
           print_run?: number | null

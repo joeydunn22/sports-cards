@@ -18,6 +18,7 @@ const base: Omit<Card, 'id' | 'player' | 'year' | 'set_name' | 'card_number'> = 
   team: null,
   insert_name: null,
   parallel: null,
+  variation: null,
   is_rookie: false,
   is_auto: false,
   is_relic: false,

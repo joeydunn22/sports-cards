@@ -55,7 +55,7 @@ export function EditCardPage() {
   }
 
   const colors = teamColors(card.team, card)
-  const version = [card.insert_name, card.parallel].filter(Boolean).join(' · ')
+  const version = [card.insert_name, card.parallel, card.variation].filter(Boolean).join(' · ')
 
   return (
     <main className="relative isolate mx-auto max-w-3xl px-4 pt-[env(safe-area-inset-top)] md:pt-4">
