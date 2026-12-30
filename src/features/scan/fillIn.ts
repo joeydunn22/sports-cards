@@ -1,5 +1,5 @@
 import { findAtInBackground } from '../../lib/backgroundTouchUp'
-import { orderOutlines, quadBox, type Outline } from '../../lib/cardFinder'
+import { areaRound, orderOutlines, quadBox, type Outline } from '../../lib/cardFinder'
 import type { Point, Quad } from '../../lib/photoEdit'
 import { imagePixels, loadImage, releaseImage } from '../../lib/photos'
 import type { BulkPhoto } from './bulkPhotos'
@@ -7,6 +7,8 @@ import { missedCards, printLines, wholeSlabs } from './photoMatch'
 
 /** Enough detail to find the card's edges round a known spot. */
 const FILL_MAX_EDGE = 1200
+/** Room round a card outlined from the other photo: its holder is a guess. */
+const UNSEEN_MARGIN = 0.08
 
 /**
  * Checks the outlines of paired photos against each other: cards the finder missed in one are outlined from where
@@ -37,7 +39,8 @@ async function outline(photo: BulkPhoto, quads: Quad[]): Promise<BulkPhoto> {
   releaseImage(img)
   for (const quad of quads) {
     const found = await findAtInBackground(pixels, middle(quad), outlines.map((o) => o.quad))
-    outlines.push(fits(found, quad) ? found : { quad, holder: quad })
+    const at = fits(found, quad) ? found.quad : quad
+    outlines.push({ quad: at, holder: at, keep: areaRound([at], pixels.width, pixels.height, UNSEEN_MARGIN) })
   }
   const lines = [...(photo.look.lines ?? []), ...printLines(pixels, outlines.slice(-quads.length))]
   return { ...photo, outlines: orderOutlines(outlines), look: { ...photo.look, lines }, filledIn: quads.length }

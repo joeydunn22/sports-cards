@@ -71,18 +71,36 @@ const LABEL_GAP = 5
 const NARROW = 0.7
 /** Holders this narrow are taken for slabs and kept whole: PSA's come out at 0.59 to 0.63 from above, magnetic cases at 0.64 and up. */
 const SLAB_RATIO = 0.64
-/** Holders at least this wide for their length are toploaders. */
-const TOPLOADER_RATIO = 0.735
 /** Cards and sleeves are within this of 0.72 wide for their height; toploaders are wider. */
 const SLEEVE_RATIO = { middle: 0.717, slack: 0.014 }
 /** The card must look less like the background than the plastic round it does, by this on average (spreads). */
 const MIN_STEP = 0.8
 
 /**
- * One card in a photo. `quad` is what gets saved: the card, or a slab whole with its label, or the holder when
- * the card's edges in it aren't clear. `holder` is everything it sits in, which the AI gets to read.
+ * One card in a photo. `quad` is the card as well as it can be told: its own edges, or a slab whole with its label,
+ * or the holder when the card's edges aren't clear. `holder` is everything it sits in. `keep` is what gets saved
+ * and what the AI reads: all of that with room to spare, since a frame printed on a card can pass for its edge.
+ * Without it (corners set by hand) `quad` is saved as it is.
  */
-export type Outline = { quad: Quad; holder: Quad }
+export type Outline = { quad: Quad; holder: Quad; keep?: Quad }
+
+/** Room left round everything found, as a share of its long side: edges come out this far off now and then. */
+const KEEP_MARGIN = 0.03
+
+/** The part of the photo that is saved for a card. */
+export const savedArea = ({ quad, keep }: Outline): Quad => keep ?? quad
+
+/** The rectangle, tilted like the first of `quads`, round all of them with some room to spare. */
+export function areaRound(quads: Quad[], width: number, height: number, margin = KEEP_MARGIN): Quad {
+  const px = quads.map((q) => q.map((p) => ({ x: p.x * width, y: p.y * height })))
+  const [tl, tr, br, bl] = px[0]
+  const angle = Math.atan2(tr.y - tl.y + br.y - bl.y, tr.x - tl.x + br.x - bl.x)
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  const { x0, y0, x1, y1 } = boundsOf(px.flat().map(({ x, y }) => ({ x: x * cos + y * sin, y: y * cos - x * sin })))
+  const room = margin * Math.max(x1 - x0, y1 - y0)
+  const back = (u: number, v: number) => ({ x: clamp((u * cos - v * sin) / width), y: clamp((u * sin + v * cos) / height) })
+  return [back(x0 - room, y0 - room), back(x1 + room, y0 - room), back(x1 + room, y1 + room), back(x0 - room, y1 + room)]
+}
 
 type Bounds = { x0: number; y0: number; x1: number; y1: number }
 type Piece = Line & { from: number; to: number }
@@ -97,8 +115,13 @@ export function findCardOutlines(pixels: Pixels): Outline[] {
   for (const { rect, cardShaped } of joinLabels(regions(map), map.cols)) {
     if (rect.area < (MIN_AREA * width * height) / CELL ** 2) continue
     const box = boundsOf(rect.quad.map(toPixel))
-    const holders = cardShaped ? [snapHolder(small, rect.quad.map(toPixel))] : cardsInRegion(small, box, map)
-    for (const h of holders) found.push(cardInHolder(pixels, normalize(h, width, height), map))
+    const rough = rect.quad.map(toPixel)
+    const holders = cardShaped ? [snapHolder(small, rough)] : cardsInRegion(small, box, map)
+    for (const h of holders) {
+      const outline = cardInHolder(pixels, normalize(h, width, height), map)
+      const all = [outline.holder, outline.quad, ...(cardShaped ? [normalize(rough, width, height)] : [])]
+      found.push({ ...outline, keep: areaRound(all, width, height) })
+    }
   }
   return orderOutlines(found)
 }
@@ -124,7 +147,7 @@ export function findCardAt(photo: Pixels, tap: Point, others: Quad[]): Outline {
   )
   const best = clearest(candidates)
   const quad = normalize(best?.quad ?? uprightCard(at, size, width, height), width, height)
-  return { quad, holder: quad }
+  return { quad, holder: quad, keep: areaRound([quad], width, height) }
 }
 
 /** Top-to-bottom rows, left-to-right within a row. */
@@ -267,11 +290,8 @@ function snapHolder(pixels: Pixels, rough: Point[]): Point[] {
   return snapQuad(edgeMap(crop(pixels, window)), local, 9).map((p) => ({ x: p.x + window.x0, y: p.y + window.y0 }))
 }
 
-/**
- * The card in one holder: its own edges if they're clear, else the holder's. Without a map of the background (a
- * photo already cut to one card has none round it), only a toploader is looked into: its shape gives it away.
- */
-export function cardInHolder(pixels: Pixels, holder: Quad, map: CellMap | null): Outline {
+/** The card in one holder: its own edges if they're clear, else the holder's. */
+function cardInHolder(pixels: Pixels, holder: Quad, map: CellMap): Outline {
   const px = holder.map((p) => ({ x: p.x * pixels.width, y: p.y * pixels.height }))
   const w = (Math.hypot(px[1].x - px[0].x, px[1].y - px[0].y) + Math.hypot(px[2].x - px[3].x, px[2].y - px[3].y)) / 2
   const h = (Math.hypot(px[3].x - px[0].x, px[3].y - px[0].y) + Math.hypot(px[2].x - px[1].x, px[2].y - px[1].y)) / 2
@@ -285,9 +305,7 @@ export function cardInHolder(pixels: Pixels, holder: Quad, map: CellMap | null):
   const frame = inner.map((p) => ({ x: p.x * view.width, y: p.y * view.height }))
   const inPhoto = (p: Point) => applyHomography(toPhoto, { x: p.x / view.width, y: p.y / view.height })
   const ratio = Math.min(w, h) / Math.max(w, h)
-  if (!map && ratio < TOPLOADER_RATIO) return { quad: holder, holder }
   const card = cardOf(uprightCards(view, frame), ratio, (quad) => {
-    if (!map) return MIN_STEP
     const q = quad.map(inPhoto)
     return standOut(map, q, -0.04) - standOut(map, q, 0.05)
   })

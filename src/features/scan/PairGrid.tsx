@@ -1,6 +1,6 @@
 import { Icon } from '../../components/Icon'
 import { panel } from '../../components/ui'
-import { quadBox } from '../../lib/cardFinder'
+import { quadBox, savedArea } from '../../lib/cardFinder'
 import type { CardSpot } from './captureState'
 import { CropPreview } from './CropPreview'
 
@@ -65,5 +65,5 @@ export function PairGrid({ fronts, backs, order, selected, onTapBack, onTurnBack
 }
 
 function SpotPreview({ spot }: { spot: CardSpot }) {
-  return <CropPreview url={spot.photo.url} box={quadBox(spot.outline.quad)} width={spot.photo.width} height={spot.photo.height} turn={spot.turn} />
+  return <CropPreview url={spot.photo.url} box={quadBox(savedArea(spot.outline))} width={spot.photo.width} height={spot.photo.height} turn={spot.turn} />
 }

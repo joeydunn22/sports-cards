@@ -4,6 +4,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
 import { NO_SCANS, useReadScans, useScanPolling, useScans } from '../../hooks/useScans'
+import { useRecutScans } from '../../hooks/useRecutScans'
 import type { CardScan } from '../../types/card'
 import { CardThumb } from '../cards/CardThumb'
 import { formatCost } from '../ai/costEstimate'
@@ -36,6 +37,7 @@ export function ScanPage() {
   const touchUps = touchUpQueue(cards).length
   const ai = useAiApproval()
   useScanPolling(scans)
+  const recutting = useRecutScans(scans)
   const pending = scans.filter((s) => s.status === 'pending').length
   const processing = scans.filter((s) => s.status === 'processing' || s.status === 'looking_up').length
   const sorted = sortForReview(scans)
@@ -67,6 +69,13 @@ export function ScanPage() {
           <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent-400" />
           The AI is working on {processing} {processing === 1 ? 'card' : 'cards'}. Usually a few minutes; this page
           updates by itself.
+        </p>
+      )}
+      {recutting > 0 && (
+        <p className="flex items-center gap-2 rounded-xl bg-accent-950/60 px-3 py-2 text-sm text-accent-200">
+          <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent-400" />
+          Fixing photos that were cut too tight: {recutting} {recutting === 1 ? 'card' : 'cards'} to go. Keep the app
+          open.
         </p>
       )}
       {pending > 0 && (
