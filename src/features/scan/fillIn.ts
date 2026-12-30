@@ -3,22 +3,29 @@ import { orderOutlines, quadBox, type Outline } from '../../lib/cardFinder'
 import type { Point, Quad } from '../../lib/photoEdit'
 import { imagePixels, loadImage, releaseImage } from '../../lib/photos'
 import type { BulkPhoto } from './bulkPhotos'
-import { missedCards } from './photoMatch'
+import { missedCards, printLines, wholeSlabs } from './photoMatch'
 
 /** Enough detail to find the card's edges round a known spot. */
-const FILL_MAX_EDGE = 1000
+const FILL_MAX_EDGE = 1200
 
-/** Outlines cards the finder missed in one photo of a pair, from where they lie in the other. */
-export async function fillInMissed(
+/**
+ * Checks the outlines of paired photos against each other: cards the finder missed in one are outlined from where
+ * they lie in the other, and slabs are outlined whole.
+ */
+export async function checkOutlines(
   photos: BulkPhoto[],
   pairs: { front: BulkPhoto; back: BulkPhoto | null }[],
 ): Promise<BulkPhoto[]> {
   const filled = new Map<string, BulkPhoto>()
   for (const { front, back } of pairs) {
     const missed = back && missedCards(front, back)
-    if (!missed) continue
-    if (missed.front.length) filled.set(front.id, await outline(front, missed.front))
-    if (missed.back.length) filled.set(back.id, await outline(back, missed.back))
+    let [f, b] = [front, back]
+    if (missed?.front.length) f = await outline(front, missed.front)
+    if (back && missed?.back.length) b = await outline(back, missed.back)
+    const slabs = b && wholeSlabs(f, b)
+    if (slabs) [f, b] = [{ ...f, outlines: slabs.front }, { ...b!, outlines: slabs.back }]
+    filled.set(f.id, f)
+    if (b) filled.set(b.id, b)
   }
   return photos.map((p) => filled.get(p.id) ?? p)
 }
@@ -32,7 +39,8 @@ async function outline(photo: BulkPhoto, quads: Quad[]): Promise<BulkPhoto> {
     const found = await findAtInBackground(pixels, middle(quad), outlines.map((o) => o.quad))
     outlines.push(fits(found, quad) ? found : { quad, holder: quad })
   }
-  return { ...photo, outlines: orderOutlines(outlines), filledIn: quads.length }
+  const lines = [...(photo.look.lines ?? []), ...printLines(pixels, outlines.slice(-quads.length))]
+  return { ...photo, outlines: orderOutlines(outlines), look: { ...photo.look, lines }, filledIn: quads.length }
 }
 
 const middle = (quad: Quad): Point => ({

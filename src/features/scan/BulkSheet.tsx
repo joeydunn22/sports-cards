@@ -20,6 +20,9 @@ type BulkSheetProps = {
   done: boolean
   onOutlines: (photoId: string, outlines: Outline[]) => void
   onOrder: (order: number[]) => void
+  /** Quarter turns that put each card upright, by its place in its photo. */
+  turns: { front: number[]; back: number[] }
+  onTurnBack: (back: number) => void
   onRemove: (photoId: string) => void
   onSwap: () => void
   /** Offered while the back is missing or doesn't fit. */
@@ -27,7 +30,7 @@ type BulkSheetProps = {
 }
 
 /** One layout of cards: front and back photo side by side, opening up to fix outlines and pairs. */
-export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOutlines, onOrder, onRemove, onSwap, onNoBack }: BulkSheetProps) {
+export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOutlines, onOrder, turns, onTurnBack, onRemove, onSwap, onNoBack }: BulkSheetProps) {
   const { front, back, issue } = sheet
   const [opened, setOpened] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
@@ -150,7 +153,7 @@ export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOut
           {back && !issue && (
             <div className="flex flex-col gap-3 px-3">
               <p className="text-sm text-ink-400">
-                If a back is with the wrong front, tap it, then tap the one to swap with.
+                If a back is with the wrong front, tap it, then tap the one to swap with. The arrow turns a back.
               </p>
               {otherOrder && (
                 <button type="button" onClick={() => onOrder(otherOrder)} className={`${buttonSecondary} self-start`}>
@@ -158,11 +161,12 @@ export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOut
                 </button>
               )}
               <PairGrid
-                fronts={cardSpots([front])}
-                backs={cardSpots([back])}
+                fronts={cardSpots([front], turns.front)}
+                backs={cardSpots([back], turns.back)}
                 order={order}
                 selected={selected}
                 onTapBack={tapBack}
+                onTurnBack={onTurnBack}
                 first={first}
               />
             </div>

@@ -12,11 +12,18 @@ export type CapturedPhoto = {
 }
 
 /** One card's spot within a photo. */
-export type CardSpot = { photo: CapturedPhoto; outline: Outline }
+export type CardSpot = {
+  photo: CapturedPhoto
+  outline: Outline
+  /** Quarter turns clockwise that put the card the right way up. */
+  turn?: number
+}
 
 /** Every card across a step's photos, in the order they were shot (reading order within each photo). */
-export function cardSpots(photos: CapturedPhoto[]): CardSpot[] {
-  return photos.flatMap((photo) => photo.outlines.map((outline) => ({ photo, outline })))
+export function cardSpots(photos: CapturedPhoto[], turns: number[] = []): CardSpot[] {
+  return photos
+    .flatMap((photo) => photo.outlines.map((outline) => ({ photo, outline })))
+    .map((spot, i) => ({ ...spot, turn: (turns[i] ?? 0) % 4 }))
 }
 
 /**

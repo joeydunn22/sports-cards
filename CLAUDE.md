@@ -83,6 +83,7 @@ src/
     autoTouchUp.ts the automatic pass: cut to the card, then lighting; reports glare, never paints
     glare.ts       hasGlare(): is part of the card blown out to pure white (pure, tested)
     cardEdges.ts   findCardEdges(): a card or its toploader by four straight colour edges (pure, tested); works on carpet
+    printRun.ts    which way a card's print runs, to save backs the right way up (pure, tested)
     photoLight.ts  lighting (pure, tested): autoLight() (falloff, colour cast, levels), adjustLight() sliders + sharpen
     backgroundTouchUp.ts  finding and touch-up in web workers (touchUpWorker.ts running photoJobs.ts), in place if none
   hooks/           useAuth, usePasskeys (Face ID), useCards, useScans (inbox, upload, AI submit/poll), usePhotos (signed URLs, upload),
@@ -281,7 +282,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - Haze removal was tried on my photos and made no visible difference, so it isn't in. Outside glare removers looked at 2026-12-29: the good ones (e.g. Dereflection-Any-Image) need a graphics-card server and invent what's under the glare.
   - **Retake / Add photo:** Retake in the photo editor and "Add back photo" on the card screen (`NewPhotoPage`); the card's details are untouched.
   - **Saved photos come round once more** on More → Touch up photos (`CARD_FINDER_SINCE` in `useTouchUpBatch.ts`), with before/after review. Photos already cut to the card or toploader only get the toploader trimmed off and the lighting fixed.
-  - Known limits: a back flipped sideways is saved sideways (Rotate in the editor's Crop tab); cards that touch may need their outlines fixed by hand.
+  - Known limits: cards that touch may need their outlines fixed by hand.
   - Never commit my card photos: the repo is public.
 
 - **Updates by themselves (built 2026-12-29, my request):** the app checks `version.json` on opening, on coming back to it and every 5 minutes, and reloads onto a new version without the Update button (`useAutoUpdate.ts`, `autoUpdate.ts`). Only on Collection and the scan inbox, and never while something is saving, a dialog is open or I'm typing; anywhere else it waits. One reload per version, so a failed update can't loop; the Update button is the backup.
@@ -289,6 +290,8 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 - **Bulk photo upload (built 2026-12-30, my request; not yet tried on my phone):** Scan → "Upload many photos at once" (`/scan/bulk`). I shoot with the normal camera app and pick everything afterwards.
   - Photos are sorted by the time inside each one (`photoTime.ts`), then paired: front, back, front, back, or all fronts then all backs (guessed from the card counts, can be switched), or fronts only. A pair with different counts has to be fixed before uploading; a stray photo is removed and the rest pair up again.
   - **Pairing whichever way the phone was held (2026-12-30, my request after two of my pairs came in a quarter turn apart):** a phone held flat misjudges which way is up, so one photo of a pair may be shown sideways. `matchBacks()` lays the backs photo over the fronts in all four turns and takes the one where the cards, the table's grain and the phone's own turn agree; a close call says so and offers the other way. The photo with small print is taken as the backs (`backsAreSecond()`), whichever was shot first, a stray shot stays on its own, and a card missed in one photo is outlined from the other. Tested on my 8 photos (33 cards): all pairs right. The number on each back is its front's, also after a swap. Each pair says which photos it is and how it was turned, so a screenshot shows what went wrong. Scan → Photograph cards pairs the same way.
+  - **Backs are saved the right way up (2026-12-30, my request):** `uprightTurns()` turns each card by the direction its print runs (`printRun.ts`), so a back printed across is saved lying down and readable; it assumes cards are flipped like a page. A slab stands with its label up when its outline shows it's a slab; otherwise it's turned so the card reads. The arrow by each card on the check screen turns a back by hand. Tested on my 8 photos: all 33 backs readable.
+  - **Saved backs from before that** come round once more on More → Touch up photos (`UPRIGHT_SINCE` in `photos.ts`, `savedBackTurn()`), with before/after and a Turn button. Photos already touched up are only turned there.
   - One photo is open at a time and each pair is uploaded before the next is cut, so an iPhone doesn't run out of memory. A failed upload carries on where it stopped. Photos of finished pairs are remembered on the device and left out when picked again.
   - One sport per upload (or Mixed).
 

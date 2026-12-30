@@ -6,10 +6,10 @@ import { useCreateScans, useReadScans, type ScanUpload } from '../../hooks/useSc
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
 import { getAiModel } from './aiModel'
-import { orderAcross, type BulkPhoto } from './bulkPhotos'
+import { orderAcross, turnsAcross, type BulkPhoto } from './bulkPhotos'
 import { cardSpots, swap } from './captureState'
 import { cropAll } from './cropCards'
-import { fillInMissed } from './fillIn'
+import { checkOutlines } from './fillIn'
 import { PairGrid } from './PairGrid'
 import { PhotoStep } from './PhotoStep'
 import { ActionBar, Shell } from './ScanShell'
@@ -42,8 +42,15 @@ export function CapturePage() {
   const crops = useRef<ScanUpload[] | null>(null)
   const [uploaded, setUploaded] = useState(0)
 
-  const frontSpots = useMemo(() => cardSpots(fronts), [fronts])
-  const backSpots = useMemo(() => cardSpots(backs), [backs])
+  /** Quarter turns added by hand, by the back's place among all backs. */
+  const [handTurns, setHandTurns] = useState<number[]>([])
+
+  const turns = useMemo(() => turnsAcross(fronts, backs), [fronts, backs])
+  const frontSpots = useMemo(() => cardSpots(fronts, turns.front), [fronts, turns])
+  const backSpots = useMemo(
+    () => cardSpots(backs).map((spot, i) => ({ ...spot, turn: ((turns.back[i] ?? 0) + (handTurns[i] ?? 0)) % 4 })),
+    [backs, turns, handTurns],
+  )
   const countsMatch = backSpots.length === frontSpots.length
   const hasWork = fronts.length > 0 || backs.length > 0
 
@@ -69,13 +76,14 @@ export function CapturePage() {
   async function changeBacks(next: BulkPhoto[]) {
     setBacks(next)
     if (next.length <= backs.length || next.length !== fronts.length) return
-    const all = await fillInMissed([...fronts, ...next], fronts.map((front, i) => ({ front, back: next[i] })))
+    const all = await checkOutlines([...fronts, ...next], fronts.map((front, i) => ({ front, back: next[i] })))
     setFronts((now) => (now === fronts ? all.slice(0, fronts.length) : now))
     setBacks((now) => (now === next ? all.slice(fronts.length) : now))
   }
 
   function goToPairs(withBacks: boolean) {
     if (!withBacks) setBacks([])
+    setHandTurns([])
     setOrder(orderAcross(fronts, withBacks ? backs : []))
     setSelected(null)
     crops.current = null
@@ -87,6 +95,12 @@ export function CapturePage() {
     if (selected === null) return setSelected(index)
     if (selected !== index) setOrder(swap(order, selected, index))
     setSelected(null)
+    crops.current = null
+  }
+
+  function turnBack(at: number) {
+    if (uploaded > 0) return
+    setHandTurns(backSpots.map((_, i) => (handTurns[i] ?? 0) + (i === at ? 1 : 0)))
     crops.current = null
   }
 
@@ -244,10 +258,10 @@ export function CapturePage() {
           {progress === null && <StackPicker stack={stack} onChange={changeStack} />}
           <p className="mb-3 text-sm text-ink-400">
             {backs.length
-              ? 'Each row is one card. If a back is with the wrong front, tap it, then tap the one to swap with.'
+              ? 'Each row is one card. If a back is with the wrong front, tap it, then tap the one to swap with. The arrow turns a back.'
               : 'Fronts only. You can add back photos later from each card.'}
           </p>
-          <PairGrid fronts={frontSpots} backs={backs.length ? backSpots : []} order={order} selected={selected} onTapBack={tapBack} />
+          <PairGrid fronts={frontSpots} backs={backs.length ? backSpots : []} order={order} selected={selected} onTapBack={tapBack} onTurnBack={turnBack} />
           {createScans.isError && (
             <p className="mt-3 rounded-xl bg-red-950/60 px-3 py-2 text-sm text-red-300">
               Upload stopped: {createScans.error.message}. Cards already uploaded are in your inbox; tap Upload to

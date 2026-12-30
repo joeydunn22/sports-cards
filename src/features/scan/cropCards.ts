@@ -23,8 +23,8 @@ export async function cropAll(
     for (let i = 0; i < spots.length; i += TOUCH_UP_PARALLEL) {
       await Promise.all(
         spots.slice(i, i + TOUCH_UP_PARALLEL).map(async (spot) => {
-          const raw = await cropRaw(img, spot.outline)
-          crops.set(spot, { ...(await cropCard(img, spot.outline)), raw })
+          const raw = await cropRaw(img, spot.outline, spot.turn)
+          crops.set(spot, { ...(await cropCard(img, spot.outline, spot.turn)), raw })
           onProgress(++done, all.length)
         }),
       )

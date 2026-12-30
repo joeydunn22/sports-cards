@@ -186,8 +186,8 @@ function PhotoTouchUp() {
       title="Touch up photos"
       detail={
         left
-          ? `${left} ${left === 1 ? 'card' : 'cards'} to go. Crops to the card, fills glare and fixes the lighting; you see before and after.`
-          : 'All photos checked. Crops to the card, fills glare and fixes the lighting.'
+          ? `${left} ${left === 1 ? 'card' : 'cards'} to go. Crops to the card, fixes the lighting and turns sideways backs; you see before and after.`
+          : 'All photos checked. Crops to the card, fixes the lighting and turns sideways backs.'
       }
     />
   )

@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { demoCard, demoScans, IS_DEMO } from '../dev/demo'
 import { readingRow } from '../features/scan/accuracy'
 import { asExtraction } from '../features/scan/extraction'
-import { photoPath, photosDone, rawPhotoPath, thumbPath, type CardCrop, type EncodedImage } from '../lib/photos'
+import { photoPath, photosDone, rawPhotoPath, thumbPath, UPRIGHT_SINCE, type CardCrop, type EncodedImage } from '../lib/photos'
 import { supabase } from '../lib/supabase'
 import type { Json } from '../lib/database.types'
 import type { Card, CardInput, CardScan } from '../types/card'
@@ -178,9 +178,13 @@ async function closeScan(scan: CardScan, input: CardInput, cardId: string) {
   await removePhotos([scan.front_raw_path, scan.back_raw_path]).catch(() => {})
 }
 
-/** A scan's photos for its card; photos touched up when they were taken mark the card's photos checked. */
-function scanPhotos({ front_image_path, back_image_path }: CardScan) {
-  const photos_checked_at = photosDone(front_image_path, back_image_path) ? new Date().toISOString() : null
+/**
+ * A scan's photos for its card; photos touched up when they were taken mark the card's photos checked, unless the
+ * back may still need turning.
+ */
+function scanPhotos({ front_image_path, back_image_path, created_at }: CardScan) {
+  const upright = !back_image_path || Date.parse(created_at) >= UPRIGHT_SINCE
+  const photos_checked_at = upright && photosDone(front_image_path, back_image_path) ? new Date().toISOString() : null
   return { front_image_path, back_image_path, photos_checked_at }
 }
 
