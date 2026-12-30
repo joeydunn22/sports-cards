@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { Icon } from '../../components/Icon'
+import { WholePhoto } from '../../components/WholePhoto'
 import { buttonSecondary, panel, sectionTitle } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
 import { usePhotoUrl } from '../../hooks/usePhotos'
@@ -197,11 +198,7 @@ function BigPhoto({ path, label, onOpen }: { path: string; label: string; onOpen
       aria-label={`View ${label.toLowerCase()} full size`}
       className="grid aspect-[5/7] max-h-[60vh] w-full max-w-sm place-items-center overflow-hidden rounded-2xl bg-ink-900 shadow-[0_24px_50px_-18px_rgba(0,0,0,0.9)] ring-1 ring-white/[0.06]"
     >
-      {url ? (
-        <img src={url} alt={label} className="size-full object-contain" />
-      ) : (
-        <span className="text-sm text-ink-500">{isError ? 'Couldn’t load' : 'Loading…'}</span>
-      )}
+      <WholePhoto url={url} label={label} failed={isError} />
     </button>
   )
 }

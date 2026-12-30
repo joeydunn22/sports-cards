@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../../components/Icon'
+import { WholePhoto } from '../../components/WholePhoto'
 import { ZoomImage } from '../../components/ZoomImage'
 import { usePhotoUrl } from '../../hooks/usePhotos'
 
@@ -42,11 +43,7 @@ function Photo({ path, label, editTo, onOpen }: PhotoProps) {
         aria-label={`View ${label.toLowerCase()} full size`}
         className="grid aspect-[5/7] w-full place-items-center overflow-hidden rounded-2xl bg-ink-900 shadow-[0_18px_40px_-16px_rgba(0,0,0,0.9)] ring-1 ring-white/[0.06] transition-transform active:scale-[0.98]"
       >
-        {url ? (
-          <img src={url} alt={label} className="size-full object-contain" />
-        ) : (
-          <span className="text-sm text-ink-500">{isError ? 'Couldn’t load' : 'Loading…'}</span>
-        )}
+        <WholePhoto url={url} label={label} failed={isError} />
       </button>
       <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-ink-950/75 px-2 py-0.5 text-[11px] font-semibold text-ink-200 backdrop-blur">
         {label}

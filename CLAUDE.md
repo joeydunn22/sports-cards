@@ -36,7 +36,7 @@ A private, mobile-first progressive web app (PWA) for cataloging my sports card 
 src/
   components/      shared UI: Field, ToggleChip, Icon (inline SVG set), PageHeader, ui.ts (button/panel classes),
                    Layout (bottom tabs on phone, top nav on desktop; hidden on task pages), SavedFlash (check on save),
-                   ZoomImage (pinch / double-tap zoom)
+                   ZoomImage (pinch / double-tap zoom), WholePhoto (shows a photo only once it has fully loaded)
   features/
     auth/          AuthProvider, RequireAuth, LoginPage (email + password)
     cards/
