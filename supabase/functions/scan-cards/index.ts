@@ -311,7 +311,12 @@ const IDENTIFY_BUDGET_MS = 110_000
  */
 async function identifyScans(supabase: SupabaseClient, scans: (Scan & { extraction: Reading | null })[], batchId: string) {
   const apiKey = Deno.env.get('CARDSIGHT_API_KEY')?.trim()
-  if (!apiKey) return
+  // TEMPORARY (cardsight_log): remove with the table once it's known why CardSight doesn't recognize cards.
+  const log = async (scanId: string | null, outcome: string, details: Record<string, unknown> = {}) => {
+    const { error } = await supabase.from('cardsight_log').insert({ scan_id: scanId, outcome, details })
+    if (error) console.error('cardsight_log insert failed', error)
+  }
+  if (!apiKey) return await log(null, 'no_key')
   const started = Date.now()
   let stopped: CardSight | null = null
   const store = async (scan: { id: string; extraction: Reading | null }, cardsight: CardSight) => {
@@ -326,9 +331,19 @@ async function identifyScans(supabase: SupabaseClient, scans: (Scan & { extracti
   }
   const one = async (scan: Scan & { extraction: Reading | null }) => {
     const { data: photo, error } = await supabase.storage.from('card-photos').download(aiPhotos(scan).front)
-    if (error) return console.error('CardSight photo not loaded', error)
+    if (error) return await log(scan.id, 'no_photo', { error: error.message })
     if (stopped) return store(scan, stopped)
-    const { seen, stop } = await identify(photo, apiKey, cardSightSegment(asStack(scan.stack)))
+    const segment = cardSightSegment(asStack(scan.stack))
+    const asked = Date.now()
+    const { seen, stop, trace } = await identify(photo, apiKey, segment)
+    await log(scan.id, trace.outcome, {
+      ...trace.details,
+      segment,
+      photo: { type: photo.type, bytes: photo.size },
+      ms: Date.now() - asked,
+      // The shape of the key only: their docs show 32 characters without hyphens.
+      key: { length: apiKey.length, hyphens: apiKey.includes('-') },
+    })
     if (stop) stopped = seen
     await store(scan, seen)
   }

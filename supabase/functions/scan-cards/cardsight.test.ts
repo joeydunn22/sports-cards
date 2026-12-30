@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cardSightHint, compare, identify, readResponse, withCardSight, type IdentifyResponse } from './cardsight'
+import { cardSightHint, compare, identify, readResponse, traceOf, withCardSight, type IdentifyResponse } from './cardsight'
 import { triage } from './triage'
 
 type Detection = NonNullable<IdentifyResponse['detections']>[number]
@@ -141,6 +141,18 @@ describe('identify', () => {
       'https://api.cardsight.ai/v1/identify/card/baseball',
       'https://api.cardsight.ai/v1/identify/card',
     ])
+  })
+
+  it('traces how it went without saying which card', async () => {
+    respond(400, { error: 'Unsupported image' })
+    expect((await identify(photo, 'k')).trace).toEqual({
+      outcome: 'failed',
+      details: { status: 400, error: '{"error":"Unsupported image"}' },
+    })
+    expect(traceOf(answer()).outcome).toBe('matched')
+    expect(JSON.stringify(traceOf(answer()))).not.toMatch(/Trout|Topps|27/)
+    expect(traceOf({ success: true, detections: [{ confidence: 'Low', card: {} }] }).outcome).toBe('not_identified')
+    expect(traceOf({ success: true, detections: [], detectedCount: 0 }).outcome).toBe('no_card')
   })
 
   it('carries on past one failed card', async () => {

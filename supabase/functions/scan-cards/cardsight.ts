@@ -26,6 +26,8 @@ type CatalogCard = {
 /** The parts of POST /v1/identify/card's answer that are used. */
 export type IdentifyResponse = {
   success?: boolean
+  detectedCount?: number
+  messages?: { type?: string; message?: string }[]
   detections?: { confidence?: Confidence; card?: CatalogCard; zIndex?: number }[]
 }
 
@@ -202,13 +204,41 @@ const TIMEOUT_MS = 25_000
 /** The free plan takes 4 requests a second. */
 export const SPACING_MS = 300
 
+/** TEMPORARY (cardsight_log): how a request went, without anything it said about the card. */
+export type Trace = { outcome: string; details: Record<string, unknown> }
+
+export function traceOf(response: IdentifyResponse): Trace {
+  const cards = (response.detections ?? []).map((d) => ({
+    confidence: d.confidence ?? null,
+    match: isExact(d.card) ? 'card' : d.card && (d.card as { setId?: string }).setId ? 'set' : 'none',
+    others: d.card?.suggestions?.length ?? 0,
+  }))
+  const outcome = cards.some((c) => c.match === 'card')
+    ? 'matched'
+    : cards.some((c) => c.match === 'set')
+      ? 'set_only'
+      : cards.length || response.detectedCount
+        ? 'not_identified'
+        : 'no_card'
+  return {
+    outcome,
+    details: {
+      success: response.success ?? null,
+      detected: response.detectedCount ?? null,
+      cards,
+      messages: (response.messages ?? []).map((m) => String(m.message ?? '').slice(0, 200)),
+    },
+  }
+}
+
 const skipped = (note: string): CardSight => ({ kind: 'skipped', note })
 
 /**
  * Sends one front photo, narrowed to a sport when it's known. Never throws: without an answer the card goes on with Claude's reading alone.
  * `stop` means the rest would fail the same way (bad key, monthly limit).
  */
-export async function identify(photo: Blob, apiKey: string, segment: string | null = null): Promise<{ seen: CardSight; stop?: boolean }> {
+export async function identify(photo: Blob, apiKey: string, segment: string | null = null): Promise<{ seen: CardSight; stop?: boolean; trace: Trace }> {
+  const failed = (details: Record<string, unknown>): Trace => ({ outcome: 'failed', details })
   try {
     const response = await fetch(segment ? `${IDENTIFY_URL}/${segment}` : IDENTIFY_URL, {
       method: 'POST',
@@ -216,16 +246,19 @@ export async function identify(photo: Blob, apiKey: string, segment: string | nu
       body: photo,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-    if (response.ok) return { seen: readResponse((await response.json()) as IdentifyResponse) }
-    await response.body?.cancel()
+    if (response.ok) {
+      const body = (await response.json()) as IdentifyResponse
+      return { seen: readResponse(body), trace: traceOf(body) }
+    }
+    const trace = failed({ status: response.status, error: (await response.text().catch(() => '')).slice(0, 500) })
     if (response.status === 401 || response.status === 403) {
-      return { seen: skipped('CardSight didn’t accept the API key, so it didn’t check this card.'), stop: true }
+      return { seen: skipped('CardSight didn’t accept the API key, so it didn’t check this card.'), stop: true, trace }
     }
     if (response.status === 429 || response.status === 402) {
-      return { seen: skipped('CardSight’s request limit was reached, so it didn’t check this card.'), stop: true }
+      return { seen: skipped('CardSight’s request limit was reached, so it didn’t check this card.'), stop: true, trace }
     }
-    return { seen: skipped(`CardSight couldn’t check this card (error ${response.status}).`) }
-  } catch {
-    return { seen: skipped('CardSight didn’t answer, so it didn’t check this card.') }
+    return { seen: skipped(`CardSight couldn’t check this card (error ${response.status}).`), trace }
+  } catch (err) {
+    return { seen: skipped('CardSight didn’t answer, so it didn’t check this card.'), trace: failed({ error: String(err).slice(0, 500) }) }
   }
 }
