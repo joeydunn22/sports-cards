@@ -1,0 +1,182 @@
+import { useState } from 'react'
+import { Icon } from '../../components/Icon'
+import { buttonSecondary, panel } from '../../components/ui'
+import type { Outline } from '../../lib/cardFinder'
+import { turnedBetween, type BulkPhoto, type Sheet } from './bulkPhotos'
+import { cardSpots, swap } from './captureState'
+import { OutlineEditor } from './OutlineEditor'
+import { PairGrid } from './PairGrid'
+
+type BulkSheetProps = {
+  sheet: Sheet<BulkPhoto>
+  /** Number of its first card: counting carries on from the sheets before. */
+  first: number
+  order: number[]
+  /** Part or all of it is in the inbox already, or on its way. */
+  locked: boolean
+  done: boolean
+  onOutlines: (photoId: string, outlines: Outline[]) => void
+  onOrder: (order: number[]) => void
+  onRemove: (photoId: string) => void
+  onSwap: () => void
+  /** Offered while the back is missing or doesn't fit. */
+  onNoBack: () => void
+}
+
+/** One layout of cards: front and back photo side by side, opening up to fix outlines and pairs. */
+export function BulkSheet({ sheet, first, order, locked, done, onOutlines, onOrder, onRemove, onSwap, onNoBack }: BulkSheetProps) {
+  const { front, back, issue } = sheet
+  const [opened, setOpened] = useState(false)
+  const [selected, setSelected] = useState<number | null>(null)
+  const open = opened && !locked
+  const cards = front.outlines.length
+  const turned = turnedBetween(sheet)
+
+  function tapBack(index: number) {
+    if (selected === null) return setSelected(index)
+    if (selected !== index) onOrder(swap(order, selected, index))
+    setSelected(null)
+  }
+
+  return (
+    <section className={`${panel} overflow-hidden`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        disabled={locked}
+        onClick={() => setOpened(!opened)}
+        className="flex w-full flex-col gap-2 p-3 text-left"
+      >
+        <span className="flex w-full items-center gap-2">
+          <span className="flex-1 font-semibold">
+            {cards === 0 ? 'No cards' : cards === 1 ? `Card ${first + 1}` : `Cards ${first + 1}–${first + cards}`}
+          </span>
+          {done ? (
+            <span className="flex items-center gap-1 text-sm text-accent-400">
+              <Icon name="check" size={16} /> Uploaded
+            </span>
+          ) : (
+            !locked && (
+              <span className="flex items-center gap-1 text-sm text-ink-400">
+                {open ? 'Close' : 'Check'}
+                <Icon name="chevron" size={16} className={open ? 'rotate-180' : ''} />
+              </span>
+            )
+          )}
+        </span>
+        {!open && (
+          <span className="grid w-full grid-cols-2 items-start gap-2">
+            <SheetThumb photo={front} label="Fronts" />
+            {back ? (
+              <SheetThumb photo={back} label="Backs" />
+            ) : (
+              <span className="grid aspect-[4/3] place-items-center rounded-lg border border-dashed border-ink-700 text-sm text-ink-500">
+                No back
+              </span>
+            )}
+          </span>
+        )}
+        {issue && <span className="text-sm text-amber-200">{issue}</span>}
+        {!issue && turned && (
+          <span className="text-sm text-amber-200">
+            One photo is sideways compared with the other. Open this and check that each back is with its front.
+          </span>
+        )}
+      </button>
+
+      {!open && issue && !locked && (
+        <div className="flex flex-wrap gap-2 px-3 pb-3">
+          {!back && (
+            <button type="button" onClick={onNoBack} className={buttonSecondary}>
+              There’s no back photo
+            </button>
+          )}
+          <button type="button" onClick={() => onRemove(front.id)} className={buttonSecondary}>
+            <Icon name="trash" size={16} /> Remove front
+          </button>
+          {back && (
+            <button type="button" onClick={() => onRemove(back.id)} className={buttonSecondary}>
+              <Icon name="trash" size={16} /> Remove back
+            </button>
+          )}
+        </div>
+      )}
+
+      {open && (
+        <div className="flex flex-col gap-4 pb-3">
+          {[front, back].map(
+            (photo, i) =>
+              photo && (
+                <div key={photo.id}>
+                  <div className="flex items-center justify-between px-3">
+                    <h3 className="text-sm font-semibold text-ink-300">{i === 0 ? 'Fronts' : 'Backs'}</h3>
+                    <button type="button" onClick={() => onRemove(photo.id)} className="min-h-11 text-sm text-ink-400">
+                      Remove photo
+                    </button>
+                  </div>
+                  <OutlineEditor
+                    url={photo.url}
+                    outlines={photo.outlines}
+                    first={first}
+                    onChange={(outlines) => onOutlines(photo.id, outlines)}
+                  />
+                </div>
+              ),
+          )}
+          <div className="flex flex-wrap gap-2 px-3">
+            {back ? (
+              <button type="button" onClick={onSwap} className={buttonSecondary}>
+                Switch front and back
+              </button>
+            ) : (
+              issue && (
+                <button type="button" onClick={onNoBack} className={buttonSecondary}>
+                  There’s no back photo
+                </button>
+              )
+            )}
+          </div>
+          {back && !issue && (
+            <div className="flex flex-col gap-3 px-3">
+              <p className="text-sm text-ink-400">
+                If a back is with the wrong front, tap it, then tap the one to swap with.
+              </p>
+              <PairGrid
+                fronts={cardSpots([front])}
+                backs={cardSpots([back])}
+                order={order}
+                selected={selected}
+                onTapBack={tapBack}
+                first={first}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function SheetThumb({ photo, label }: { photo: BulkPhoto; label: string }) {
+  return (
+    <span className="flex flex-col gap-1">
+      <span className="relative block overflow-hidden rounded-lg" style={{ aspectRatio: `${photo.width} / ${photo.height}` }}>
+        <img src={photo.thumbUrl} alt="" loading="lazy" decoding="async" className="size-full" />
+        <svg className="absolute inset-0 size-full" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden>
+          {photo.outlines.map(({ quad }, i) => (
+            <polygon
+              key={i}
+              points={quad.map((p) => `${p.x},${p.y}`).join(' ')}
+              className="fill-accent-400/10 stroke-accent-400"
+              strokeWidth={2}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+      </span>
+      <span className="text-xs text-ink-400">
+        {label} · {photo.outlines.length}
+      </span>
+    </span>
+  )
+}

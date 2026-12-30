@@ -63,7 +63,7 @@ src/
     import-export/ cardCsv.ts (CSV <-> cards, validation), ImportExportPage.tsx (sections shown on More)
     scan/          captureState.ts (photos -> card spots, pairing), extraction.ts (AI reading + lookup -> form, cost, inbox sections),
                    scanDefaults.ts (reviewValues()), aiModel.ts, rapidReview.ts (quickSaveBlocker()), accuracy.ts (AI reading vs what I saved), CapturePage, PhotoStep, OutlineEditor,
-                   CropPreview, ScanPage (inbox), ReviewScanPage, RapidReviewPage (the ready-card deck, /scan/review)
+                   CropPreview, PairGrid, BulkPage + BulkSheet (many library photos at once, /scan/bulk; bulkPhotos.ts sorts and pairs them), ScanPage (inbox), ReviewScanPage, RapidReviewPage (the ready-card deck, /scan/review)
     sets/          SetsPage (the card database by set: get sets ready, import parallels), SetDetailPage (fix entries,
                    pick a set's Cardpedia page), setIndex.ts (grouping, set keys, set lines, parallels CSV),
                    useSetHelp (the form's per-set parallels + checklist, free Cardpedia lookup), useParallelLookup
@@ -284,6 +284,11 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - Never commit my card photos: the repo is public.
 
 - **Updates by themselves (built 2026-12-29, my request):** the app checks `version.json` on opening, on coming back to it and every 5 minutes, and reloads onto a new version without the Update button (`useAutoUpdate.ts`, `autoUpdate.ts`). Only on Collection and the scan inbox, and never while something is saving, a dialog is open or I'm typing; anywhere else it waits. One reload per version, so a failed update can't loop; the Update button is the backup.
+
+- **Bulk photo upload (built 2026-12-30, my request; not yet tried on my phone):** Scan → "Upload many photos at once" (`/scan/bulk`). I shoot with the normal camera app and pick everything afterwards.
+  - Photos are sorted by the time inside each one (`photoTime.ts`), then paired: front, back, front, back, or all fronts then all backs (guessed from the card counts, can be switched), or fronts only. A pair with different counts has to be fixed before uploading; a stray photo is removed and the rest pair up again.
+  - One photo is open at a time and each pair is uploaded before the next is cut, so an iPhone doesn't run out of memory. A failed upload carries on where it stopped. Photos of finished pairs are remembered on the device and left out when picked again.
+  - One sport per upload (or Mixed).
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

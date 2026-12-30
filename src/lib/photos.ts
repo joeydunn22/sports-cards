@@ -83,6 +83,20 @@ export async function loadImage(file: Blob): Promise<HTMLImageElement> {
   }
 }
 
+/**
+ * Lets go of a decoded photo (about 50 MB for a phone's) right away. iOS ends an app that holds too many, and
+ * frees them late by itself.
+ */
+export function releaseImage(img: HTMLImageElement) {
+  img.removeAttribute('src')
+}
+
+/** The same for a canvas that's done with. */
+function releaseCanvas(c: HTMLCanvasElement) {
+  c.width = 0
+  c.height = 0
+}
+
 function canvas(width: number, height: number) {
   const c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(width))
@@ -120,16 +134,33 @@ export type CardCrop = PhotoMarks & { photo: EncodedImage; thumb: EncodedImage }
 export async function cropCard(img: HTMLImageElement, { quad }: Pick<Outline, 'quad'>): Promise<CardCrop> {
   const box = padBox(quadBox(quad), STRAIGHTEN_MARGIN)
   const outline = quad.map((p) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })) as Quad
-  const { pixels, glare } = await touchUpInBackground(canvasPixels(cut(img, box, STRAIGHTEN_MAX_EDGE)), {
+  const card = cut(img, box, STRAIGHTEN_MAX_EDGE)
+  const cardPixels = canvasPixels(card)
+  releaseCanvas(card)
+  const { pixels, glare } = await touchUpInBackground(cardPixels, {
     outline,
     maxEdge: PHOTO_MAX_EDGE,
   })
-  return finishPhoto(drawPixels(pixels), { flat: true, auto: true, glare })
+  const flat = drawPixels(pixels)
+  const crop = await finishPhoto(flat, { flat: true, auto: true, glare })
+  releaseCanvas(flat)
+  return crop
 }
 
 /** One card straight from the photo for the AI, with all of its holder (a slab's label): no straightening or color changes. */
-export function cropRaw(img: HTMLImageElement, { quad, holder }: Outline): Promise<EncodedImage> {
-  return encode(cut(img, padBox(quadBox([...quad, ...holder]), RAW_MARGIN), RAW_MAX_EDGE), 0.9)
+export async function cropRaw(img: HTMLImageElement, { quad, holder }: Outline): Promise<EncodedImage> {
+  const card = cut(img, padBox(quadBox([...quad, ...holder]), RAW_MARGIN), RAW_MAX_EDGE)
+  const raw = await encode(card, 0.9)
+  releaseCanvas(card)
+  return raw
+}
+
+/** A smaller copy of a whole photo, so a screen with dozens of them doesn't hold them all at full size. */
+export async function shrinkPhoto(img: HTMLImageElement, maxEdge: number): Promise<Blob> {
+  const small = cut(img, { x: 0, y: 0, w: 1, h: 1 }, maxEdge)
+  const { blob } = await encode(small, 0.8)
+  releaseCanvas(small)
+  return blob
 }
 
 /** The part of the photo inside a box, at most `maxEdge` on the long side. */
@@ -151,6 +182,7 @@ export async function finishPhoto(full: HTMLCanvasElement, marks: PhotoMarks): P
   const small = canvas(full.width * thumbScale, full.height * thumbScale)
   small.ctx.drawImage(full, 0, 0, small.canvas.width, small.canvas.height)
   const thumb = await encode(small.canvas, 0.8)
+  releaseCanvas(small.canvas)
   return { photo, thumb, ...marks }
 }
 
@@ -167,6 +199,7 @@ export function imagePixels(img: HTMLImageElement | HTMLCanvasElement, maxEdge =
   const { ctx, canvas: c } = canvas(w * scale, h * scale)
   ctx.drawImage(img, 0, 0, c.width, c.height)
   const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height)
+  releaseCanvas(c)
   return { data, width, height }
 }
 

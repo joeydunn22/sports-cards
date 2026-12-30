@@ -117,6 +117,7 @@ export function useCreateScans() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ items, stack, onProgress }: NewScans) => {
+      if (IS_DEMO) return onProgress?.(items.length)
       const userId = await currentUserId()
       for (const [index, item] of items.entries()) {
         const id = crypto.randomUUID()
@@ -124,14 +125,18 @@ export function useCreateScans() {
         const back = item.back ? photoPath(userId, id, 'back', item.back.photo.ext, item.back) : null
         const frontRaw = rawPhotoPath(userId, id, 'front', item.front.raw.ext)
         const backRaw = item.back ? rawPhotoPath(userId, id, 'back', item.back.raw.ext) : null
-        await uploadPhoto(front, item.front.photo)
-        await uploadPhoto(frontRaw, item.front.raw)
-        await uploadPhoto(thumbPath(front), item.front.thumb)
-        if (item.back && back && backRaw) {
-          await uploadPhoto(backRaw, item.back.raw)
-          await uploadPhoto(back, item.back.photo)
-          await uploadPhoto(thumbPath(back), item.back.thumb)
-        }
+        await Promise.all([
+          uploadPhoto(front, item.front.photo),
+          uploadPhoto(frontRaw, item.front.raw),
+          uploadPhoto(thumbPath(front), item.front.thumb),
+          ...(item.back && back && backRaw
+            ? [
+                uploadPhoto(back, item.back.photo),
+                uploadPhoto(backRaw, item.back.raw),
+                uploadPhoto(thumbPath(back), item.back.thumb),
+              ]
+            : []),
+        ])
         const { error } = await supabase
           .from('card_scans')
           .insert({ id, front_image_path: front, back_image_path: back, front_raw_path: frontRaw, back_raw_path: backRaw, stack })

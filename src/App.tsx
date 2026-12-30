@@ -11,6 +11,7 @@ import { NewPhotoPage } from './features/cards/NewPhotoPage'
 import { PhotoEditorPage } from './features/cards/PhotoEditorPage'
 import { MorePage } from './features/more/MorePage'
 import { TouchUpPage } from './features/photos/TouchUpPage'
+import { BulkPage } from './features/scan/BulkPage'
 import { CapturePage } from './features/scan/CapturePage'
 import { RapidReviewPage } from './features/scan/RapidReviewPage'
 import { ReviewScanPage } from './features/scan/ReviewScanPage'
@@ -38,6 +39,7 @@ export default function App() {
                 <Route path="/cards/:id/photo/:side/new" element={<NewPhotoPage />} />
                 <Route path="/scan" element={<ScanPage />} />
                 <Route path="/scan/new" element={<CapturePage />} />
+                <Route path="/scan/bulk" element={<BulkPage />} />
                 <Route path="/scan/review" element={<RapidReviewPage />} />
                 <Route path="/scan/:id" element={<ReviewScanPage />} />
                 <Route path="/more" element={<MorePage />} />

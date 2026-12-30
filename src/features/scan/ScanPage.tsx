@@ -58,6 +58,9 @@ export function ScanPage() {
       <Link to="/scan/new" className={`${buttonPrimary} min-h-14 text-base`}>
         <Icon name="camera" size={20} /> Photograph cards
       </Link>
+      <Link to="/scan/bulk" className={`${buttonSecondary} -mt-1 min-h-14 text-base`}>
+        <Icon name="image" size={20} /> Upload many photos at once
+      </Link>
 
       {processing > 0 && (
         <p className="flex items-center gap-2 rounded-xl bg-accent-950/60 px-3 py-2 text-sm text-accent-200">

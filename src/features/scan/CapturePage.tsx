@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
-import { useCreateScans, useReadScans, type ScanCrop, type ScanUpload } from '../../hooks/useScans'
-import { TOUCH_UP_PARALLEL } from '../../lib/backgroundTouchUp'
-import { quadBox } from '../../lib/cardFinder'
-import { cropCard, cropRaw, loadImage } from '../../lib/photos'
+import { useCreateScans, useReadScans, type ScanUpload } from '../../hooks/useScans'
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
 import { getAiModel } from './aiModel'
-import { cardSpots, initialOrder, swap, type CapturedPhoto, type CardSpot } from './captureState'
-import { CropPreview } from './CropPreview'
+import { cardSpots, initialOrder, swap, type CapturedPhoto } from './captureState'
+import { cropAll } from './cropCards'
+import { PairGrid } from './PairGrid'
 import { PhotoStep } from './PhotoStep'
+import { ActionBar, Shell } from './ScanShell'
 import { lastStackSport, rememberStackSport, stackToSave, type Stack } from './stack'
 import { StackPicker } from './StackPicker'
 
@@ -237,34 +236,7 @@ export function CapturePage() {
               ? 'Each row is one card. If a back is with the wrong front, tap it, then tap the one to swap with.'
               : 'Fronts only. You can add back photos later from each card.'}
           </p>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {frontSpots.map((front, i) => {
-              const back = backs.length ? backSpots[order[i]] : null
-              return (
-                <li key={i} className={`${panel} flex flex-col gap-2 p-2`}>
-                  <span className="text-xs font-semibold text-ink-400">Card {i + 1}</span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <SpotPreview spot={front} />
-                    {back ? (
-                      <button
-                        type="button"
-                        aria-label={`Back of card ${i + 1}${selected === i ? ' (selected)' : ''}`}
-                        aria-pressed={selected === i}
-                        onClick={() => tapBack(i)}
-                        className={`rounded-md ${selected === i ? 'ring-2 ring-accent-400 ring-offset-2 ring-offset-ink-900' : ''}`}
-                      >
-                        <SpotPreview spot={back} />
-                      </button>
-                    ) : (
-                      <div className="grid place-items-center rounded-md border border-dashed border-ink-700 text-xs text-ink-500">
-                        No back
-                      </div>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+          <PairGrid fronts={frontSpots} backs={backs.length ? backSpots : []} order={order} selected={selected} onTapBack={tapBack} />
           {createScans.isError && (
             <p className="mt-3 rounded-xl bg-red-950/60 px-3 py-2 text-sm text-red-300">
               Upload stopped: {createScans.error.message}. Cards already uploaded are in your inbox; tap Upload to
@@ -297,64 +269,5 @@ export function CapturePage() {
         </>
       )}
     </Shell>
-  )
-}
-
-function SpotPreview({ spot }: { spot: CardSpot }) {
-  return <CropPreview url={spot.photo.url} box={quadBox(spot.outline.quad)} width={spot.photo.width} height={spot.photo.height} />
-}
-
-/**
- * Cuts every card out of the full-size photos, once as it is for the AI and once touched up to keep, decoding
- * each photo only once and working on a few cards at a time.
- */
-async function cropAll(
-  fronts: CardSpot[],
-  backs: CardSpot[],
-  order: number[],
-  onProgress: (done: number, total: number) => void,
-): Promise<ScanUpload[]> {
-  const crops = new Map<CardSpot, ScanCrop>()
-  const all = [...fronts, ...backs]
-  const byPhoto = new Map<CapturedPhoto, CardSpot[]>()
-  for (const spot of all) byPhoto.set(spot.photo, [...(byPhoto.get(spot.photo) ?? []), spot])
-  let done = 0
-  for (const [photo, spots] of byPhoto) {
-    const img = await loadImage(photo.file)
-    for (let i = 0; i < spots.length; i += TOUCH_UP_PARALLEL) {
-      await Promise.all(
-        spots.slice(i, i + TOUCH_UP_PARALLEL).map(async (spot) => {
-          const raw = await cropRaw(img, spot.outline)
-          crops.set(spot, { ...(await cropCard(img, spot.outline)), raw })
-          onProgress(++done, all.length)
-        }),
-      )
-    }
-  }
-  return fronts.map((front, i) => ({
-    front: crops.get(front)!,
-    back: backs.length ? crops.get(backs[order[i]])! : null,
-  }))
-}
-
-function Shell({ title, onCancel, children }: { title: string; onCancel: () => void; children: ReactNode }) {
-  return (
-    <main className="mx-auto max-w-3xl px-4 pt-[env(safe-area-inset-top)] pb-28 md:pt-4">
-      <header className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        <button type="button" onClick={onCancel} className="min-h-11 px-2 text-sm font-medium text-accent-400">
-          Cancel
-        </button>
-      </header>
-      {children}
-    </main>
-  )
-}
-
-function ActionBar({ children }: { children: ReactNode }) {
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-10 border-t border-ink-800 bg-ink-950/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-      <div className="mx-auto flex max-w-3xl gap-3">{children}</div>
-    </div>
   )
 }
