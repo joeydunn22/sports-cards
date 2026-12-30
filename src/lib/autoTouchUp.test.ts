@@ -61,16 +61,18 @@ describe('autoTouchUp', () => {
     expect(autoTouchUp(photo(300, 420, () => [180, 30, 30]), { maxEdge: 1600 }).changes).toEqual([])
   })
 
-  it('trims the toploader off a photo that was cut to it before', () => {
-    // 3 × 4 toploader filling the photo, with a printed frame on the card in it.
-    const flat = photo(600, 800, (x, y) => {
+  it('keeps the holder round a card, and measures the light on the card alone', () => {
+    // A well-lit card in a holder over a dim, warm table.
+    const [card, table] = [[235, 235, 235], [90, 60, 30]] as Colour[]
+    const framed = photo(600, 800, (x, y) => {
       const [dx, dy] = [Math.abs(x - 300), Math.abs(y - 400)]
-      return dx < 200 && dy < 280 ? [40, 90, 170] : dx < 250 && dy < 350 ? [225, 222, 215] : [120, 121, 125]
+      if (dx >= 210 || dy >= 300) return table
+      return dx < 150 && dy < 220 ? [14, 14, 14] : card
     })
-    const { pixels, changes } = autoTouchUp(flat, { flat: true, maxEdge: 1600 })
-    expect(changes).toContain('straightened')
-    expect(Math.abs(pixels.width - 510)).toBeLessThan(12)
-    expect(Math.abs(pixels.height - 714)).toBeLessThan(12)
+    const at: Quad = [{ x: 0.15, y: 0.125 }, { x: 0.85, y: 0.125 }, { x: 0.85, y: 0.875 }, { x: 0.15, y: 0.875 }]
+    const { pixels, changes } = autoTouchUp(framed, { flat: true, card: at, maxEdge: 1600 })
+    expect(changes).toEqual([])
+    expect([pixels.width, pixels.height]).toEqual([600, 800])
   })
 
   it('never takes a frame printed on a card for its edge once the photo is cut to the card', () => {

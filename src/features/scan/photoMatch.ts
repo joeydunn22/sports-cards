@@ -1,5 +1,5 @@
 import type { Pixels } from '../../lib/cardDetect'
-import { containsPoint, type Outline } from '../../lib/cardFinder'
+import { areaRound, containsPoint, savedArea, type Outline } from '../../lib/cardFinder'
 import { downscale, growQuad, type Point, type Quad } from '../../lib/photoEdit'
 import { CLEAR_RUN, cutCard, printRun } from '../../lib/printRun'
 
@@ -176,7 +176,7 @@ export function wholeSlabs(front: MatchPhoto, back: MatchPhoto): { front: Outlin
   let changed = false
   const whole = (own: MatchPhoto, outline: Outline, other: Outline, move: (p: Point) => Point): Outline => {
     const holder = holderRatio(own, outline) < SLAB_WHOLE ? outline.holder : upright(other.holder.map(move), own)
-    return { quad: holder, holder }
+    return { quad: holder, holder, keep: areaRound([holder, savedArea(outline)], own.width, own.height) }
   }
   match.order.forEach((b, i) => {
     const [f, k] = [front.outlines[i], back.outlines[b]]

@@ -1,4 +1,4 @@
-import type { Pixels } from './cardDetect'
+import type { Box, Pixels } from './cardDetect'
 
 /**
  * Lighting correction for a card photo, all in the browser: evening out light that falls off across the
@@ -72,8 +72,8 @@ export function measureLight(pixels: Pixels): LightFix | null {
   return averageChange(sample, applyLight(sample, fix)) >= MIN_CHANGE ? fix : null
 }
 
-/** Applies a correction to every pixel. */
-export function applyLight(pixels: Pixels, { falloff, gains, low, high }: LightFix): Pixels {
+/** Applies a correction to every pixel. `over`: the part of the photo it was measured on. */
+export function applyLight(pixels: Pixels, { falloff, gains, low, high }: LightFix, over: Box = WHOLE): Pixels {
   const { width, height, data } = pixels
   const out = new Uint8ClampedArray(data.length)
   const scale = (WHITE - BLACK) / (high - low)
@@ -81,7 +81,7 @@ export function applyLight(pixels: Pixels, { falloff, gains, low, high }: LightF
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4
-      const light = falloff ? lightAt(falloff, (x + 0.5) / width, (y + 0.5) / height) : 1
+      const light = falloff ? lightAt(falloff, ((x + 0.5) / width - over.x) / over.w, ((y + 0.5) / height - over.y) / over.h) : 1
       for (let c = 0; c < 3; c++) out[i + c] = curve(data[i + c] * light * gains[c])
       out[i + 3] = data[i + 3]
     }
@@ -89,10 +89,27 @@ export function applyLight(pixels: Pixels, { falloff, gains, low, high }: LightF
   return { width, height, data: out }
 }
 
-/** The automatic correction, or null when the photo doesn't need one. */
-export function autoLight(pixels: Pixels): Pixels | null {
-  const fix = measureLight(pixels)
-  return fix && applyLight(pixels, fix)
+const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 }
+
+/**
+ * The automatic correction, or null when the photo doesn't need one. `card`: where the card is, so what lies round
+ * it doesn't count.
+ */
+export function autoLight(pixels: Pixels, card: Box = WHOLE): Pixels | null {
+  const fix = measureLight(card === WHOLE ? pixels : cutOut(pixels, card))
+  return fix && applyLight(pixels, fix, card)
+}
+
+/** The part of a photo inside a box (shares of its size). */
+export function cutOut({ width, height, data }: Pixels, { x, y, w, h }: Box): Pixels {
+  const [x0, y0] = [Math.round(x * width), Math.round(y * height)]
+  const [cols, rows] = [Math.max(1, Math.round(w * width)), Math.max(1, Math.round(h * height))]
+  const out = new Uint8ClampedArray(cols * rows * 4)
+  for (let r = 0; r < rows; r++) {
+    const from = ((y0 + r) * width + x0) * 4
+    out.set(data.subarray(from, Math.min(from + cols * 4, (y0 + r + 1) * width * 4)), r * cols * 4)
+  }
+  return { width: cols, height: rows, data: out }
 }
 
 /**

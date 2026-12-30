@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { demoCard, demoScans, IS_DEMO } from '../dev/demo'
 import { readingRow } from '../features/scan/accuracy'
 import { asExtraction } from '../features/scan/extraction'
-import { photoPath, photosDone, rawPhotoPath, thumbPath, UPRIGHT_SINCE, type CardCrop, type EncodedImage } from '../lib/photos'
+import { isWholePhoto, photoPath, photosDone, rawPhotoPath, thumbPath, UPRIGHT_SINCE, type CardCrop, type EncodedImage } from '../lib/photos'
 import { supabase } from '../lib/supabase'
 import type { Json } from '../lib/database.types'
 import type { Card, CardInput, CardScan } from '../types/card'
@@ -183,7 +183,7 @@ async function closeScan(scan: CardScan, input: CardInput, cardId: string) {
  * back may still need turning.
  */
 function scanPhotos({ front_image_path, back_image_path, created_at }: CardScan) {
-  const upright = !back_image_path || Date.parse(created_at) >= UPRIGHT_SINCE
+  const upright = !back_image_path || isWholePhoto(back_image_path) || Date.parse(created_at) >= UPRIGHT_SINCE
   const photos_checked_at = upright && photosDone(front_image_path, back_image_path) ? new Date().toISOString() : null
   return { front_image_path, back_image_path, photos_checked_at }
 }
