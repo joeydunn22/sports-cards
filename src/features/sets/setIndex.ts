@@ -29,6 +29,16 @@ export const setReady = (s: SetRef) => Boolean(norm(s.year) && norm(s.set_name))
 export const setPath = (s: SetRef) => `/sets/${encodeURIComponent(s.year)}/${encodeURIComponent(s.set_name)}`
 export const isBaseball = (sport: string | null | undefined) => /baseball/i.test(sport ?? '')
 
+const MINUTE = 60_000
+const RETRY_FAILED = 10 * MINUTE
+const RETRY_NOT_FOUND = 14 * 24 * 60 * MINUTE
+
+/** Whether a set looked for on Cardpedia is worth another try. Twin of retryDue() in scan-cards/cardpedia.ts. */
+export function retryDue(past: { status: string; updated_at: string }, now = Date.now()): boolean {
+  if (past.status === 'done') return false
+  return now - Date.parse(past.updated_at) >= (past.status === 'failed' ? RETRY_FAILED : RETRY_NOT_FOUND)
+}
+
 /** Every set the database knows anything about, newest year first. */
 export function listSets<F extends FetchLike, I extends ImportLike>(
   known: KnownLike[],
@@ -52,17 +62,17 @@ export function listSets<F extends FetchLike, I extends ImportLike>(
 }
 
 /**
- * Sets worth looking for on Baseball Cardpedia: never looked for, and not known to be another sport
+ * Sets worth looking for on Baseball Cardpedia: never looked for or due another try, and not known to be another sport
  * (a set with no cards yet counts, since the collection is mostly baseball).
  */
 export function cardpediaCandidates<S extends SetRef>(
   sets: S[],
   cards: (SetRef & { sport: string })[],
-  imports: SetRef[],
+  imports: (SetRef & { status: string; updated_at: string })[],
 ): S[] {
   const sports = new Map<string, Set<string>>()
   for (const c of cards) sports.set(setKey(c), (sports.get(setKey(c)) ?? new Set<string>()).add(c.sport))
-  const looked = new Set(imports.map(setKey))
+  const looked = new Set(imports.filter((i) => !retryDue(i)).map(setKey))
   return sets.filter((s) => {
     if (looked.has(setKey(s))) return false
     const seen = sports.get(setKey(s))

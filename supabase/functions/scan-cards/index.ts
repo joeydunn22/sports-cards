@@ -32,7 +32,7 @@ import {
 } from './prompt.ts'
 import { cacheHint, entryFromSearch, findSpot, resolveFromCache, type Entry } from './cache.ts'
 import { checkBackCode, CODE_LOOKUP, codeSlugs, parseCodePage, type BackCode, type BackResult, type CodePage } from './backCode.ts'
-import { matchPage, parseSetPage, withCollectorInserts } from './cardpedia.ts'
+import { matchPage, parseSetPage, readTitles, retryDue, withCollectorInserts } from './cardpedia.ts'
 import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow, type RainbowNote } from './rainbow.ts'
 import { checkLabel } from './slabLabel.ts'
 import { asConflict, cardSightHint, compare, gaveHint, identify, needsAnotherPhoto, SPACING_MS, surer, withCardSight, type CardSight } from './cardsight.ts'
@@ -1247,10 +1247,12 @@ async function cardpediaTitles(year: string): Promise<string[]> {
       apfilterredir: 'nonredirects',
       ...(next ? { apcontinue: next } : {}),
     })
-    const pages = (body.query as { allpages?: { title: string }[] } | undefined)?.allpages ?? []
-    titles.push(...pages.map((p) => p.title))
-    next = (body.continue as { apcontinue?: string } | undefined)?.apcontinue
+    const page = readTitles(body)
+    titles.push(...page.titles)
+    next = page.next
   } while (next)
+  // Every year since the 1940s has pages, so none at all is a fault too.
+  if (titles.length === 0) throw new Error(`Baseball Cardpedia listed no pages for ${year.slice(0, 4)}`)
   return titles
 }
 
@@ -1354,15 +1356,15 @@ async function importSets(supabase: SupabaseClient, sets: (SetRef & { page?: str
 
 const isBaseball = (sport: unknown) => /baseball/i.test(text(sport))
 
-/** The keys of the sets that were already looked for on Cardpedia. */
+/** The keys of the sets already looked for on Cardpedia and not due another try. */
 async function importedSets(supabase: SupabaseClient, keys: string[]): Promise<Set<string>> {
-  const { data, error } = await supabase.from('cardpedia_imports').select('set_key').in('set_key', keys)
+  const { data, error } = await supabase.from('cardpedia_imports').select('set_key, status, updated_at').in('set_key', keys)
   if (error) throw error
-  return new Set(data.map((row) => row.set_key as string))
+  return new Set(data.filter((row) => !retryDue(row)).map((row) => row.set_key as string))
 }
 
 /**
- * Baseball sets among these readings that were never looked for on Cardpedia get looked for now, so
+ * Baseball sets among these readings not yet found on Cardpedia (or due another try) get looked for now, so
  * their parallel list and checklist are there before the readings are checked against them.
  */
 async function importNewSets(supabase: SupabaseClient, readings: Reading[], db: CardDatabase, max = MAX_IMPORTS) {

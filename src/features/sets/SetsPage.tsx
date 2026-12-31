@@ -120,9 +120,11 @@ function SetRow({ set }: { set: Summary }) {
         ? null
         : set.cardpedia?.status === 'not_found'
           ? 'Not found on Cardpedia'
-          : set.parallels
-            ? 'Partial list'
-            : 'No parallel list'
+          : set.cardpedia?.status === 'failed'
+            ? 'Checklist didn’t load'
+            : set.parallels
+              ? 'Partial list'
+              : 'No parallel list'
   return (
     <li>
       <Link to={setPath(set)} className="flex min-h-14 items-center justify-between gap-3 py-2 active:bg-ink-900">

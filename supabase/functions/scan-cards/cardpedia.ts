@@ -17,6 +17,38 @@ export type ParsedParallel = { insert_name: string; parallel: string; print_run:
 export type ParsedCard = { insert_name: string; card_number: string; player: string; is_rookie: boolean }
 export type ParsedSet = { parallels: ParsedParallel[]; cards: ParsedCard[]; inserts: string[] }
 
+// ---- What the API sent ----
+
+/** A reply cut short enough to store and show, so a change on their side can be recognized. */
+const excerpt = (body: unknown) => (JSON.stringify(body) ?? 'nothing').slice(0, 200)
+
+/**
+ * The page titles in one reply to a title search. A reply without a title list is a failure on their side,
+ * not a set they don't have: taking it for an empty list marked every new set "not found" in December 2026.
+ */
+export function readTitles(body: unknown): { titles: string[]; next?: string } {
+  const reply = body as {
+    query?: { allpages?: { title: string }[] }
+    continue?: { apcontinue?: string }
+  } | null
+  const pages = reply?.query?.allpages
+  if (!Array.isArray(pages)) throw new Error(`Baseball Cardpedia sent no page list: ${excerpt(body)}`)
+  return { titles: pages.map((p) => p.title), next: reply?.continue?.apcontinue }
+}
+
+export type PastImport = { status: string; updated_at: string }
+const MINUTE = 60_000
+/** A failed lookup waits a little, so an outage doesn't slow every check of the inbox. */
+const RETRY_FAILED = 10 * MINUTE
+/** New sets get their page some time after release. */
+const RETRY_NOT_FOUND = 14 * 24 * 60 * MINUTE
+
+/** Whether a set looked for before is worth looking for again. The app has a twin (src/features/sets/setIndex.ts). */
+export function retryDue(past: PastImport, now = Date.now()): boolean {
+  if (past.status === 'done') return false
+  return now - Date.parse(past.updated_at) >= (past.status === 'failed' ? RETRY_FAILED : RETRY_NOT_FOUND)
+}
+
 // ---- Matching our set name to a page ----
 
 /** Brands Cardpedia sometimes leaves off ("2024 Finest" for Topps Finest). */

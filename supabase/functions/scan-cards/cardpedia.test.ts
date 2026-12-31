@@ -1,5 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { matchPage, parseSetPage, withCollectorInserts } from './cardpedia'
+import { matchPage, parseSetPage, readTitles, retryDue, withCollectorInserts } from './cardpedia'
+
+describe('readTitles', () => {
+  it('reads the titles and where the next part starts', () => {
+    const body = { query: { allpages: [{ title: '2024 Topps' }] }, continue: { apcontinue: '2024_Topps_Chrome' } }
+    expect(readTitles(body)).toEqual({ titles: ['2024 Topps'], next: '2024_Topps_Chrome' })
+    expect(readTitles({ query: { allpages: [] } })).toEqual({ titles: [], next: undefined })
+  })
+
+  it('treats a reply without a list as a failure, and says what came', () => {
+    expect(() => readTitles({ batchcomplete: true })).toThrow('no page list: {"batchcomplete":true}')
+    expect(() => readTitles({ error: { code: 'readapidenied' } })).toThrow('readapidenied')
+    expect(() => readTitles(null)).toThrow('no page list')
+  })
+})
+
+describe('retryDue', () => {
+  const now = Date.parse('2026-12-31T12:00:00Z')
+  const past = (status: string, updated_at: string) => retryDue({ status, updated_at }, now)
+
+  it('never repeats a set that was read', () => {
+    expect(past('done', '2026-01-01T00:00:00Z')).toBe(false)
+  })
+  it('tries a failed one again after ten minutes, one not found after two weeks', () => {
+    expect(past('failed', '2026-12-31T11:55:00Z')).toBe(false)
+    expect(past('failed', '2026-12-31T11:50:00Z')).toBe(true)
+    expect(past('not_found', '2026-12-20T12:00:00Z')).toBe(false)
+    expect(past('not_found', '2026-12-17T12:00:00Z')).toBe(true)
+  })
+})
 
 describe('matchPage', () => {
   const titles = [

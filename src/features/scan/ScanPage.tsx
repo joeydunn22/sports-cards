@@ -9,6 +9,7 @@ import type { CardScan } from '../../types/card'
 import { CardThumb } from '../cards/CardThumb'
 import { formatCost } from '../ai/costEstimate'
 import { touchUpQueue } from '../photos/useTouchUpBatch'
+import { SetListTrouble } from '../sets/SetListTrouble'
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
 import { getAiModel } from './aiModel'
@@ -93,6 +94,8 @@ export function ScanPage() {
       {readScans.isError && (
         <p className="rounded-xl bg-red-950/60 px-3 py-2 text-sm text-red-300">{readScans.error.message}</p>
       )}
+
+      <SetListTrouble />
 
       {touchUps > 0 && (
         <Link to="/photos/touch-up" className={`${buttonSecondary} min-h-12`}>

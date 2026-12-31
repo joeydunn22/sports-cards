@@ -38,7 +38,9 @@ describe('cardpediaCandidates', () => {
       { ...finest, sport: 'Baseball' },
       { ...prizm, sport: 'Football' },
     ]
-    expect(cardpediaCandidates([bcd, finest, prizm, fresh], cards, [bcd])).toEqual([finest, fresh])
+    expect(cardpediaCandidates([bcd, finest, prizm, fresh], cards, [{ ...bcd, status: 'done', updated_at: '2026-01-01T00:00:00Z' }])).toEqual([finest, fresh])
+    // One that failed a while ago gets another try.
+    expect(cardpediaCandidates([bcd], [], [{ ...bcd, status: 'failed', updated_at: '2026-01-01T00:00:00Z' }])).toEqual([bcd])
   })
 })
 

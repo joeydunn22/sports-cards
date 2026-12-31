@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useCallback, useRef } from 'react'
 import { IS_DEMO } from '../dev/demo'
 import { supabase } from '../lib/supabase'
-import { setKey, type SetRef } from '../features/sets/setIndex'
+import { retryDue, setKey, type SetRef } from '../features/sets/setIndex'
 import { invalidateChecklist } from './useChecklist'
 import { callScanFunction } from './useScans'
 import { invalidateParallels } from './useSetParallels'
@@ -78,7 +78,7 @@ export function useImportFromCardpedia() {
 
 /**
  * For the card form: looks a baseball set up on Cardpedia the first time it's entered, so its parallels
- * and checklist can fill the form. Resolves with the result, or null when it was looked for before; a
+ * and checklist can fill the form. Resolves with the result, or null when it was looked for before and isn't due another try; a
  * call that fails (offline, say) resolves as `failed` without being recorded, so it is tried again.
  */
 export function useEnsureCardpedia() {
@@ -93,7 +93,7 @@ export function useEnsureCardpedia() {
         found = queryClient
           .fetchQuery(importsQuery)
           .then((imports) =>
-            imports.some((i) => setKey(i) === key)
+            imports.some((i) => setKey(i) === key && !retryDue(i))
               ? null
               : runImports(queryClient, [set], false).then((results) => results[0] ?? null),
           )
