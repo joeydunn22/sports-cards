@@ -19,6 +19,7 @@ import { ReviewScanPage } from './features/scan/ReviewScanPage'
 import { ScanPage } from './features/scan/ScanPage'
 import { SetDetailPage } from './features/sets/SetDetailPage'
 import { SetsPage } from './features/sets/SetsPage'
+import { ValuePage } from './features/value/ValuePage'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -46,6 +47,7 @@ export default function App() {
                 <Route path="/scan/:id" element={<ReviewScanPage />} />
                 <Route path="/more" element={<MorePage />} />
                 <Route path="/photos/touch-up" element={<TouchUpPage />} />
+                <Route path="/value" element={<ValuePage />} />
                 <Route path="/sets" element={<SetsPage />} />
                 <Route path="/sets/:year/:set" element={<SetDetailPage />} />
                 <Route path="/import-export" element={<Navigate to="/more" replace />} />

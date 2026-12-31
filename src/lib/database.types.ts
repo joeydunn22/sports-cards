@@ -401,6 +401,41 @@ export type Database = {
         }
         Relationships: []
       }
+      price_history: {
+        Row: {
+          card_id: string
+          created_at: string
+          id: string
+          source: string
+          user_id: string
+          value: number
+        }
+        Insert: {
+          card_id: string
+          created_at?: string
+          id?: string
+          source?: string
+          user_id?: string
+          value: number
+        }
+        Update: {
+          card_id?: string
+          created_at?: string
+          id?: string
+          source?: string
+          user_id?: string
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "price_history_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scan_readings: {
         Row: {
           card_id: string | null

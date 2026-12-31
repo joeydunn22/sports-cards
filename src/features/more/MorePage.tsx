@@ -16,6 +16,7 @@ import { AI_MODELS, getAiModel, setAiModel, type AiModel } from '../scan/aiModel
 import { NO_KNOWN_SETS, useKnownSets } from '../../hooks/useKnownSets'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
 import { touchUpQueue } from '../photos/useTouchUpBatch'
+import { money, summarizeValue } from '../value/valueTotals'
 import { AiCreditSetting } from './AiCreditSetting'
 import { ScanAccuracy } from './ScanAccuracy'
 import { TeamNames } from './TeamNames'
@@ -29,6 +30,7 @@ export function MorePage() {
       <Group title="Library">
         <div className={listGroup}>
           <CardDatabase />
+          <CollectionValue />
           <PhotoTouchUp />
         </div>
         <TeamNames />
@@ -188,6 +190,23 @@ function PhotoTouchUp() {
         left
           ? `${left} ${left === 1 ? 'card' : 'cards'} to go. Crops to the card, fixes the lighting and turns sideways backs; you see before and after.`
           : 'All photos checked. Crops to the card, fixes the lighting and turns sideways backs.'
+      }
+    />
+  )
+}
+
+/** What the collection is worth, on a page of its own: the Collection screen stays free of money. */
+function CollectionValue() {
+  const { data: cards = NO_CARDS } = useCards()
+  const { total, valued, unvalued } = summarizeValue(cards)
+  return (
+    <LinkRow
+      to="/value"
+      title="Value"
+      detail={
+        valued
+          ? `${money(total)} so far, ${unvalued.length.toLocaleString()} ${unvalued.length === 1 ? 'card' : 'cards'} not valued yet.`
+          : 'See what your cards sell for on eBay and keep track of what they’re worth.'
       }
     />
   )

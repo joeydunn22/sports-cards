@@ -8,11 +8,12 @@ import type { Card } from '../../types/card'
 import { CardBadges } from './CardBadges'
 import { CardPhotos } from './CardPhotos'
 import { isSold } from './collection'
+import { ValuePanel } from '../value/ValuePanel'
 import { teamColors } from './teamColors'
 import { TeamRule, TeamWash } from './TeamWash'
 
-/** Router state from the collection list: its current order, for next/previous on the card screen. */
-export type CardOrder = { order?: string[] }
+/** Router state from a list of cards: its order, for next/previous here, and whether it's about their value. */
+export type CardOrder = { order?: string[]; value?: boolean }
 
 /** One card, view first: big photos, every field that's filled in, and Edit for changes. */
 export function CardDetailPage() {
@@ -21,7 +22,9 @@ export function CardDetailPage() {
   const { data, isPending } = useCards()
   const cards = data ?? NO_CARDS
   const card = cards.find((c) => c.id === id)
-  const order = (location.state as CardOrder | null)?.order
+  const from = location.state as CardOrder | null
+  const order = from?.order
+  const fromValue = Boolean(from?.value)
   const at = order && id ? order.indexOf(id) : -1
 
   if (isPending) return <p className="p-6 text-ink-400">Loading…</p>
@@ -47,10 +50,10 @@ export function CardDetailPage() {
       <TeamWash colors={colors} />
       <div className="flex min-h-11 items-center justify-between">
         <Link
-          to="/"
+          to={fromValue ? '/value' : '/'}
           className="-ml-2 flex min-h-11 items-center gap-0.5 pr-2 text-[15px] font-medium text-accent-400 active:text-accent-300"
         >
-          <Icon name="back" size={20} /> Collection
+          <Icon name="back" size={20} /> {fromValue ? 'Value' : 'Collection'}
         </Link>
         <div className="flex items-center gap-1">
           {order && (
@@ -97,7 +100,7 @@ export function CardDetailPage() {
       </header>
 
       <TeamRule colors={colors} />
-      <Details card={card} />
+      <Details key={card.id} card={card} openValue={fromValue} />
     </main>
   )
 }
@@ -124,12 +127,11 @@ function StepLink({ to, state, label, flip }: { to?: string; state: unknown; lab
   )
 }
 
-const money = (n: number) => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' })
 const day = (d: string) =>
   new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 
 /** Every field that has a value; empty ones are left out. Money sits in its own collapsed section. */
-function Details({ card }: { card: Card }) {
+function Details({ card, openValue }: { card: Card; openValue: boolean }) {
   const grade = card.is_graded ? [card.grade_company, card.grade].filter(Boolean).join(' ') || 'Yes' : null
   const identity: [string, ReactNode][] = [
     ['Year', card.year],
@@ -147,14 +149,6 @@ function Details({ card }: { card: Card }) {
     ['Quantity', card.quantity > 1 ? card.quantity : null],
     ['Added', day(card.created_at)],
   ]
-  const value: [string, ReactNode][] = [
-    ['Est. value', card.estimated_value != null ? money(card.estimated_value) : null],
-    ['Paid', card.purchase_price != null ? money(card.purchase_price) : null],
-    ['Bought', card.purchase_date ? day(card.purchase_date) : null],
-    ['Sold for', card.sold_price != null ? money(card.sold_price) : null],
-    ['Sold', card.sold_date ? day(card.sold_date) : null],
-  ]
-  const hasValue = value.some(([, v]) => v != null)
 
   return (
     <div className="flex flex-col gap-4">
@@ -165,17 +159,7 @@ function Details({ card }: { card: Card }) {
         <h2 className={`${sectionTitle} mb-3`}>Card</h2>
         <FieldList rows={identity} />
       </section>
-      {hasValue && (
-        <details className={`${panel} group`}>
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-4 [&::-webkit-details-marker]:hidden">
-            <span className={sectionTitle}>Value</span>
-            <Icon name="chevron" size={18} className="text-ink-500 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="px-4 pb-4">
-            <FieldList rows={value} />
-          </div>
-        </details>
-      )}
+      <ValuePanel card={card} open={openValue} />
     </div>
   )
 }
