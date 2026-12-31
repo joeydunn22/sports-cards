@@ -22,30 +22,37 @@ export type ParsedSet = { parallels: ParsedParallel[]; cards: ParsedCard[]; inse
 /** A reply cut short enough to store and show, so a change on their side can be recognized. */
 const excerpt = (body: unknown) => (JSON.stringify(body) ?? 'nothing').slice(0, 200)
 
+/** How a stored error starts when the site turned us away, rather than failing by accident. */
+const REFUSED = 'Baseball Cardpedia refused'
+export const isRefusal = (error: string | null | undefined) => (error ?? '').startsWith(REFUSED)
+
+/** The error for a reply that isn't a 200. */
+export const httpError = (status: number) =>
+  new Error([401, 403, 429].includes(status) ? `${REFUSED} (${status}).` : `Baseball Cardpedia answered ${status}`)
+
 /**
- * The page titles in one reply to a title search. A reply without a title list is a failure on their side,
- * not a set they don't have: taking it for an empty list marked every new set "not found" in December 2026.
+ * The page in a reply, or null when there's none by that name. A feature they switched off counts as a
+ * refusal: the app then stops asking by itself (see retryDue), as it should have for their page list.
  */
-export function readTitles(body: unknown): { titles: string[]; next?: string } {
-  const reply = body as {
-    query?: { allpages?: { title: string }[] }
-    continue?: { apcontinue?: string }
-  } | null
-  const pages = reply?.query?.allpages
-  if (!Array.isArray(pages)) throw new Error(`Baseball Cardpedia sent no page list: ${excerpt(body)}`)
-  return { titles: pages.map((p) => p.title), next: reply?.continue?.apcontinue }
+export function readPage(body: unknown): { title: string; html: string } | null {
+  const reply = body as { error?: { code?: string }; parse?: { title?: string; text?: string } } | null
+  if (reply?.error?.code === 'missingtitle') return null
+  if (reply?.parse?.title && reply.parse.text) return { title: reply.parse.title, html: reply.parse.text }
+  const sent = excerpt(body)
+  const refused = /disabled|denied|blocked/i.test(sent) || reply?.error?.code === 'badvalue'
+  throw new Error(`${refused ? REFUSED : 'Baseball Cardpedia sent no page'}: ${sent}`)
 }
 
-export type PastImport = { status: string; updated_at: string }
+export type PastImport = { status: string; updated_at: string; error?: string | null }
 const MINUTE = 60_000
 /** A failed lookup waits a little, so an outage doesn't slow every check of the inbox. */
 const RETRY_FAILED = 10 * MINUTE
 /** New sets get their page some time after release. */
 const RETRY_NOT_FOUND = 14 * 24 * 60 * MINUTE
 
-/** Whether a set looked for before is worth looking for again. The app has a twin (src/features/sets/setIndex.ts). */
+/** Whether a set looked for before is worth looking for again; after a refusal, only when I ask. The app has a twin (src/features/sets/setIndex.ts). */
 export function retryDue(past: PastImport, now = Date.now()): boolean {
-  if (past.status === 'done') return false
+  if (past.status === 'done' || isRefusal(past.error)) return false
   return now - Date.parse(past.updated_at) >= (past.status === 'failed' ? RETRY_FAILED : RETRY_NOT_FOUND)
 }
 
@@ -97,6 +104,26 @@ export function matchPage(year: string, setName: string, titles: string[]): Page
     if (!best || score < best.score) best = { title, variant, score }
   }
   return best && { title: best.title, variant: best.variant }
+}
+
+/**
+ * The names a set's page is likely to have, likeliest first. Their page list is switched off (December
+ * 2026), so a page is opened by name: ours, without the series ("Topps Series 1" is on "2024 Topps"),
+ * without the brand ("Topps Finest" is "2024 Finest"), and for Bowman Chrome Draft the Bowman Draft page.
+ */
+export function pageNames(year: string, setName: string): PageMatch[] {
+  const name = setName.trim().replace(/\s+/g, ' ')
+  const product = name.replace(/ (series (\d|one|two|three)|high numbers?)$/i, '')
+  const names: [string, string | null][] = /series \S+$/i.test(name) ? [[product, null]] : [[name, null], [product, null]]
+  names.push([product.replace(/ and /gi, ' & ').replace(/[’']s$/, ''), null])
+  names.push([product.replace(/^(topps|panini) (?!(update|chrome|traded)\b)/i, ''), null])
+  if (/^bowman\b.*\bchrome\b/i.test(product) && /\bdraft\b/i.test(product)) {
+    names.push(['Bowman Draft', 'Chrome'], ['Bowman Draft Picks & Prospects', 'Chrome'])
+  }
+  const seen = new Set<string>()
+  return names
+    .map(([n, variant]) => ({ title: `${year.trim()} ${n}`, variant }))
+    .filter(({ title }) => !seen.has(title) && seen.add(title))
 }
 
 // ---- Reading the page ----

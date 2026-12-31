@@ -1,17 +1,49 @@
 import { describe, expect, it } from 'vitest'
-import { matchPage, parseSetPage, readTitles, retryDue, withCollectorInserts } from './cardpedia'
+import { httpError, isRefusal, matchPage, pageNames, parseSetPage, readPage, retryDue, withCollectorInserts } from './cardpedia'
 
-describe('readTitles', () => {
-  it('reads the titles and where the next part starts', () => {
-    const body = { query: { allpages: [{ title: '2024 Topps' }] }, continue: { apcontinue: '2024_Topps_Chrome' } }
-    expect(readTitles(body)).toEqual({ titles: ['2024 Topps'], next: '2024_Topps_Chrome' })
-    expect(readTitles({ query: { allpages: [] } })).toEqual({ titles: [], next: undefined })
+const errorOf = (fn: () => unknown) => {
+  try {
+    fn()
+  } catch (err) {
+    return (err as Error).message
+  }
+}
+
+describe('readPage', () => {
+  it('reads the page, or null when there is none by that name', () => {
+    expect(readPage({ parse: { title: '2024 Topps', text: '<p>A set.</p>' } })).toEqual({ title: '2024 Topps', html: '<p>A set.</p>' })
+    expect(readPage({ error: { code: 'missingtitle' } })).toBeNull()
   })
 
-  it('treats a reply without a list as a failure, and says what came', () => {
-    expect(() => readTitles({ batchcomplete: true })).toThrow('no page list: {"batchcomplete":true}')
-    expect(() => readTitles({ error: { code: 'readapidenied' } })).toThrow('readapidenied')
-    expect(() => readTitles(null)).toThrow('no page list')
+  it('tells being turned away from a fault', () => {
+    const off = { batchcomplete: true, warnings: { parse: { warnings: 'The "parse" module has been disabled.' } } }
+    expect(isRefusal(errorOf(() => readPage(off)))).toBe(true)
+    expect(isRefusal(errorOf(() => readPage({ error: { code: 'readapidenied' } })))).toBe(true)
+    expect(errorOf(() => readPage({ batchcomplete: true }))).toBe('Baseball Cardpedia sent no page: {"batchcomplete":true}')
+    expect(errorOf(() => readPage(null))).toContain('sent no page')
+    expect(isRefusal(httpError(403).message)).toBe(true)
+    expect(isRefusal(httpError(500).message)).toBe(false)
+  })
+})
+
+describe('pageNames', () => {
+  const names = (year: string, set: string) => pageNames(year, set).map((n) => n.title)
+
+  it('starts with the page that worked for sets read before', () => {
+    expect(names('2025', 'Topps Chrome Update')).toEqual(['2025 Topps Chrome Update'])
+    expect(names('2026', 'Topps Series 1')).toEqual(['2026 Topps'])
+    expect(names('2025', 'Topps Stadium Club')).toEqual(['2025 Topps Stadium Club', '2025 Stadium Club'])
+    expect(names('2015', 'National Treasures')).toEqual(['2015 National Treasures'])
+  })
+
+  it('covers high numbers, spelling and Bowman Chrome Draft', () => {
+    expect(names('2023', 'Topps Heritage High Number')).toEqual(['2023 Topps Heritage High Number', '2023 Topps Heritage', '2023 Heritage'])
+    expect(names('2016', 'Topps Allen and Ginter’s')).toContain('2016 Topps Allen & Ginter')
+    expect(pageNames('2011', 'Bowman Chrome Draft')).toEqual([
+      { title: '2011 Bowman Chrome Draft', variant: null },
+      { title: '2011 Bowman Draft', variant: 'Chrome' },
+      { title: '2011 Bowman Draft Picks & Prospects', variant: 'Chrome' },
+    ])
   })
 })
 
@@ -27,6 +59,9 @@ describe('retryDue', () => {
     expect(past('failed', '2026-12-31T11:50:00Z')).toBe(true)
     expect(past('not_found', '2026-12-20T12:00:00Z')).toBe(false)
     expect(past('not_found', '2026-12-17T12:00:00Z')).toBe(true)
+  })
+  it('never asks again by itself after being turned away', () => {
+    expect(retryDue({ status: 'failed', updated_at: '2026-01-01T00:00:00Z', error: httpError(403).message }, now)).toBe(false)
   })
 })
 

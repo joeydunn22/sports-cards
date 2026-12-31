@@ -33,9 +33,9 @@ const MINUTE = 60_000
 const RETRY_FAILED = 10 * MINUTE
 const RETRY_NOT_FOUND = 14 * 24 * 60 * MINUTE
 
-/** Whether a set looked for on Cardpedia is worth another try. Twin of retryDue() in scan-cards/cardpedia.ts. */
-export function retryDue(past: { status: string; updated_at: string }, now = Date.now()): boolean {
-  if (past.status === 'done') return false
+/** Whether a set looked for on Cardpedia is worth another try; after a refusal, only when I ask. Twin of retryDue() in scan-cards/cardpedia.ts. */
+export function retryDue(past: { status: string; updated_at: string; error?: string | null }, now = Date.now()): boolean {
+  if (past.status === 'done' || past.error?.startsWith('Baseball Cardpedia refused')) return false
   return now - Date.parse(past.updated_at) >= (past.status === 'failed' ? RETRY_FAILED : RETRY_NOT_FOUND)
 }
 
@@ -68,7 +68,7 @@ export function listSets<F extends FetchLike, I extends ImportLike>(
 export function cardpediaCandidates<S extends SetRef>(
   sets: S[],
   cards: (SetRef & { sport: string })[],
-  imports: (SetRef & { status: string; updated_at: string })[],
+  imports: (SetRef & { status: string; updated_at: string; error?: string | null })[],
 ): S[] {
   const sports = new Map<string, Set<string>>()
   for (const c of cards) sports.set(setKey(c), (sports.get(setKey(c)) ?? new Set<string>()).add(c.sport))

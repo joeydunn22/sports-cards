@@ -32,7 +32,17 @@ import {
 } from './prompt.ts'
 import { cacheHint, entryFromSearch, findSpot, resolveFromCache, type Entry } from './cache.ts'
 import { checkBackCode, CODE_LOOKUP, codeSlugs, parseCodePage, type BackCode, type BackResult, type CodePage } from './backCode.ts'
-import { matchPage, parseSetPage, readTitles, retryDue, withCollectorInserts } from './cardpedia.ts'
+import {
+  httpError,
+  isRefusal,
+  matchPage,
+  pageNames,
+  parseSetPage,
+  readPage,
+  retryDue,
+  withCollectorInserts,
+  type PageMatch,
+} from './cardpedia.ts'
 import { hasList, rainbowHint, rowsFromSearch, settleParallel, type Rainbow, type RainbowNote } from './rainbow.ts'
 import { checkLabel } from './slabLabel.ts'
 import { asConflict, cardSightHint, compare, gaveHint, identify, needsAnotherPhoto, SPACING_MS, surer, withCardSight, type CardSight } from './cardsight.ts'
@@ -1230,39 +1240,21 @@ async function cardpedia(params: Record<string, string>): Promise<Record<string,
     headers: CARDPEDIA_HEADERS,
     signal: AbortSignal.timeout(25_000),
   })
-  if (!response.ok) throw new Error(`Baseball Cardpedia answered ${response.status}`)
+  if (!response.ok) throw httpError(response.status)
   return await response.json()
 }
 
-/** Every page title starting with the year ("2024 Finest", "2024-25 Topps Inception"). */
-async function cardpediaTitles(year: string): Promise<string[]> {
-  const titles: string[] = []
-  let next: string | undefined
-  do {
-    const body = await cardpedia({
-      action: 'query',
-      list: 'allpages',
-      apprefix: year.slice(0, 4),
-      aplimit: 'max',
-      apfilterredir: 'nonredirects',
-      ...(next ? { apcontinue: next } : {}),
-    })
-    const page = readTitles(body)
-    titles.push(...page.titles)
-    next = page.next
-  } while (next)
-  // Every year since the 1940s has pages, so none at all is a fault too.
-  if (titles.length === 0) throw new Error(`Baseball Cardpedia listed no pages for ${year.slice(0, 4)}`)
-  return titles
-}
-
-/** A page's HTML, or null when there's no page by that name. */
-async function cardpediaPage(title: string): Promise<{ title: string; html: string } | null> {
-  const body = await cardpedia({ action: 'parse', page: title, prop: 'text', redirects: '1' })
-  if ((body.error as { code?: string } | undefined)?.code === 'missingtitle') return null
-  const parse = body.parse as { title?: string; text?: string } | undefined
-  if (!parse?.text) throw new Error(`Baseball Cardpedia sent no page for ${title}`)
-  return { title: parse.title ?? title, html: parse.text }
+/**
+ * The first of these pages that exists, opened one by one, or null. A name may redirect to another page,
+ * which can hold the set as its Chrome version; a guessed name only counts if it leads to the same year.
+ */
+async function openPage(set: SetRef, names: PageMatch[], byHand: boolean) {
+  for (const { title, variant } of names) {
+    const page = readPage(await cardpedia({ action: 'parse', page: title, prop: 'text', redirects: '1' }))
+    if (!page || (!byHand && !page.title.startsWith(set.year.trim()))) continue
+    return { ...page, variant: matchPage(set.year, set.set_name, [page.title])?.variant ?? variant }
+  }
+  return null
 }
 
 async function insertInChunks(supabase: SupabaseClient, table: string, rows: object[], onConflict: string) {
@@ -1274,26 +1266,24 @@ async function insertInChunks(supabase: SupabaseClient, table: string, rows: obj
 
 /**
  * Reads one set's Cardpedia page into the card database and records how it went. The page is found by
- * name (see matchPage) unless one is given. Its parallels replace earlier Cardpedia and AI-searched ones
+ * name (see pageNames) unless one is given. Its parallels replace earlier Cardpedia and AI-searched ones
  * for the set; parallels from saved cards or typed by hand, and checklist spots already known, are kept.
  */
 async function importSet(
   supabase: SupabaseClient,
   set: SetRef,
-  { page, titles, inserts }: { page?: string; titles: (year: string) => Promise<string[]>; inserts: Map<string, string[]> },
+  { page, inserts }: { page?: string; inserts: Map<string, string[]> },
 ): Promise<ImportResult> {
   const base = { ...setRefOf(set), page: null, parallels: 0, cards: 0, error: null }
   let result: ImportResult
   try {
-    const match = page
-      ? (matchPage(set.year, set.set_name, [page]) ?? { title: page, variant: null })
-      : matchPage(set.year, set.set_name, await titles(set.year))
-    const found = match && (await cardpediaPage(match.title))
-    if (!match || !found) {
-      const error = page ? `Baseball Cardpedia has no page called “${page}”.` : null
-      result = { ...base, status: 'not_found', error }
+    const names = page ? [{ title: page, variant: null }] : pageNames(set.year, set.set_name)
+    const found = await openPage(set, names, Boolean(page))
+    if (!found) {
+      const tried = names.map((n) => `“${n.title}”`).join(' or ')
+      result = { ...base, status: 'not_found', error: `Baseball Cardpedia has no page called ${tried}.` }
     } else {
-      const parsed = parseSetPage(found.html, match.variant, found.title.replace(/^\S+ /, ''))
+      const parsed = parseSetPage(found.html, found.variant, found.title.replace(/^\S+ /, ''))
       const theirs = inserts.get(setKey(set)) ?? []
       const source_url = CARDPEDIA_PAGE + encodeURIComponent(found.title.replace(/ /g, '_'))
       const tagged = { source: 'cardpedia', source_url }
@@ -1319,7 +1309,7 @@ async function importSet(
       result = {
         ...base,
         status: 'done',
-        page: match.variant ? `${found.title} (${match.variant})` : found.title,
+        page: found.variant ? `${found.title} (${found.variant})` : found.title,
         parallels: parallels.length,
         cards: cards.length,
       }
@@ -1333,32 +1323,30 @@ async function importSet(
   return result
 }
 
-/** Several sets, a few at a time, sharing each year's title list. */
+/** Several sets, a few at a time. Stops when the site turns us away. */
 async function importSets(supabase: SupabaseClient, sets: (SetRef & { page?: string })[]): Promise<ImportResult[]> {
   if (sets.length === 0) return []
-  const years = new Map<string, Promise<string[]>>()
-  const titles = (year: string) => {
-    let found = years.get(year.slice(0, 4))
-    if (!found) {
-      found = cardpediaTitles(year)
-      years.set(year.slice(0, 4), found)
-    }
-    return found
-  }
   const inserts = await insertNamesBySet(supabase)
   const results: ImportResult[] = []
   for (let i = 0; i < sets.length; i += 3) {
-    const some = sets.slice(i, i + 3).map((s) => importSet(supabase, setRefOf(s), { page: s.page, titles, inserts }))
+    const some = sets.slice(i, i + 3).map((s) => importSet(supabase, setRefOf(s), { page: s.page, inserts }))
     results.push(...(await Promise.all(some)))
+    if (results.some((r) => isRefusal(r.error))) break
   }
   return results
 }
 
 const isBaseball = (sport: unknown) => /baseball/i.test(text(sport))
 
-/** The keys of the sets already looked for on Cardpedia and not due another try. */
+/** The keys of the sets not to look for by themselves: read, not due another try, or all while the site turns us away. */
 async function importedSets(supabase: SupabaseClient, keys: string[]): Promise<Set<string>> {
-  const { data, error } = await supabase.from('cardpedia_imports').select('set_key, status, updated_at').in('set_key', keys)
+  const last = await supabase.from('cardpedia_imports').select('error').order('updated_at', { ascending: false }).limit(1)
+  if (last.error) throw last.error
+  if (isRefusal(last.data[0]?.error)) return new Set(keys)
+  const { data, error } = await supabase
+    .from('cardpedia_imports')
+    .select('set_key, status, updated_at, error')
+    .in('set_key', keys)
   if (error) throw error
   return new Set(data.filter((row) => !retryDue(row)).map((row) => row.set_key as string))
 }
