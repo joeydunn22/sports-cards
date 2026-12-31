@@ -28,6 +28,8 @@ export function isClean(scan: Pick<CardScan, 'status' | 'extraction'>): boolean 
   if (!e || inboxSection(scan) !== 'ready') return false
   const read = { ...e, ...e.lookup?.fields }
   if (!MUST_READ.every((f) => read[f]?.trim())) return false
+  // A numbered card is nearly always a parallel, so one without a name needs a look.
+  if (read.print_run != null && !read.parallel?.trim()) return false
   return Object.keys(fieldNotes(e)).length === 0
 }
 

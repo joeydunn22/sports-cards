@@ -63,7 +63,7 @@ src/
     import-export/ cardCsv.ts (CSV <-> cards, validation), ImportExportPage.tsx (sections shown on More)
     scan/          captureState.ts (photos -> card spots, pairing), extraction.ts (AI reading + lookup -> form, cost, inbox sections),
                    scanDefaults.ts (reviewValues()), aiModel.ts, rapidReview.ts (quickSaveBlocker()), accuracy.ts (AI reading vs what I saved), CapturePage, PhotoStep, OutlineEditor,
-                   CropPreview, PairGrid, BulkPage + BulkSheet (many library photos at once, /scan/bulk; bulkPhotos.ts sorts and pairs photos, photoMatch.ts pairs the cards in them, fillIn.ts outlines missed ones), ScanPage (inbox), ReviewScanPage, RapidReviewPage (the ready-card deck, /scan/review)
+                   ReviewSheetPage (clean cards a dozen at a time, /scan/sheet), DeckReadout (the deck's fields, answered in place), CropPreview, PairGrid, BulkPage + BulkSheet (many library photos at once, /scan/bulk; bulkPhotos.ts sorts and pairs photos, photoMatch.ts pairs the cards in them, fillIn.ts outlines missed ones), ScanPage (inbox), ReviewScanPage, RapidReviewPage (the ready-card deck, /scan/review)
     sets/          SetsPage (the card database by set: get sets ready, import parallels), SetDetailPage (fix entries,
                    pick a set's Cardpedia page), setIndex.ts (grouping, set keys, set lines, parallels CSV),
                    useSetHelp (the form's per-set parallels + checklist, free Cardpedia lookup), useParallelLookup
@@ -315,6 +315,12 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **Codes:** Topps and Bowman print a code at the end of the legal text on the back ("CODE#CMP104426"); variations usually have a different one. The AI reads it (`back_code`, ? for unclear digits) and `backCode.ts` in the function looks it up in the set's list, read from Rorz Cards (rorzcards.com, CC BY 4.0: keep the credit link on the review page) into `back_code_pages`, again after 30 days. Baseball from 2012 on.
   - A code one digit off counts as the regular card, or asks me to check; it never makes a card a variation by itself. An unreadable or unlisted code says "Not checked for a short print".
   - **Other brands:** the AI only leaves a hint when the photo looks unusual (`variation_hint`), shown as an amber note under Variation; it never fills the field.
+
+- **Set checklists that stopped loading (fixed 2026-12-31; the cause on Cardpedia's side is still unknown).** From Dec 28 every new set came back "not found", because a reply without a page list was read as an empty one and never tried again.
+  - Now a bad reply counts as failed, with what the site sent kept in `cardpedia_imports.error`. Failed sets are retried after 10 minutes, "not found" ones after 14 days (`retryDue()`, twins in `cardpedia.ts` and `setIndex.ts`). The inbox says when checklists aren't loading, with Try again (`SetListTrouble.tsx`).
+  - Claude's cloud session can't reach the site (connections are dropped), so the error text is where to look. If Cardpedia turns out to block us, bring me options; don't work around it.
+- **Review sheet (built 2026-12-31, my pick; untested on my phone):** `/scan/sheet` shows a dozen clean cards at once: untick what looks off, save the rest. Clean (`isClean()` in `rapidReview.ts`) means nothing flagged on any field, no required field blank, and no numbered card without a parallel. Only cards on screen are ever saved. A second copy in the same batch waits for the quick review. More → AI accuracy shows how often clean cards were right.
+- **Answers in the quick review (built 2026-12-31, my pick; untested on my phone):** flagged fields are settled in place (`DeckReadout.tsx`): the parallel from the set's list with one tap, flags as chips, the rest by typing. Blank required fields too. Answers carry over to the full form.
 
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.

@@ -64,6 +64,7 @@ describe('isClean', () => {
     ['a field the second look changed', { lookup: { fields: { set_name: 'Topps Chrome' }, changed: ['set_name'] } }],
     ['a possible short print', { variation_hint: 'Unusual photo' }],
     ['a label that doesn’t name the parallel', { label_note: 'The label says M/B.' }],
+    ['a serial number but no parallel', { print_run: 25 }],
     ['a blank that would be filled from the last card', { set_name: '' }],
     ['another answer from CardSight', { cardsight: { kind: 'differs', fields: ['year'], note: '2022?' } }],
   ])('leaves out a card with %s', (_, extraction) => {
