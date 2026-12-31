@@ -117,6 +117,10 @@ export function pageNames(year: string, setName: string): PageMatch[] {
   const names: [string, string | null][] = /series \S+$/i.test(name) ? [[product, null]] : [[name, null], [product, null]]
   names.push([product.replace(/ and /gi, ' & ').replace(/[’']s$/, ''), null])
   names.push([product.replace(/^(topps|panini) (?!(update|chrome|traded)\b)/i, ''), null])
+  // Score's year-end sets: "1990 Score Traded" is "1990 Score Rookie/Traded".
+  if (/ traded$/i.test(product) && !/^topps\b|\brookies?\b/i.test(product)) {
+    names.push([product.replace(/ traded$/i, ' Rookie/Traded'), null])
+  }
   if (/^bowman\b.*\bchrome\b/i.test(product) && /\bdraft\b/i.test(product)) {
     names.push(['Bowman Draft', 'Chrome'], ['Bowman Draft Picks & Prospects', 'Chrome'])
   }
@@ -429,6 +433,12 @@ function looksLikeCardNumber(token: string): boolean {
   return /\d/.test(token) || /^[A-Z0-9]+[-–][A-Z0-9]+/.test(token)
 }
 
+/**
+ * Tags after a name: "Corbin Carroll RD" (Rookie Debut), FS, AS, "LL NL RBI". A name's own suffix stays,
+ * and so does TC, which marks a team card. An entry with a digit or colon is a description, left whole.
+ */
+const NAME_TAGS = /(?<=^[^\d:]*[a-z][^\d:]*)(\s+(?!(TC|JR|SR|II|III|IV)\b)[A-Z]{2,4})+$/
+
 function parseCard(item: string): { card_number: string; player: string; is_rookie: boolean } | null {
   const m = CARD.exec(item)
   if (!m || !looksLikeCardNumber(m[1])) return null
@@ -441,6 +451,7 @@ function parseCard(item: string): { card_number: string; player: string; is_rook
     .replace(/(\s+\d[\d,]*)+\s*$/, '')
     .replace(/\s+/g, ' ')
     .trim()
+    .replace(NAME_TAGS, '')
   if (!rest || !/[a-z]/i.test(rest)) return null
   return { card_number: m[1].replace('–', '-'), player: rest, is_rookie: rookie }
 }

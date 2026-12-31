@@ -36,6 +36,11 @@ describe('pageNames', () => {
     expect(names('2015', 'National Treasures')).toEqual(['2015 National Treasures'])
   })
 
+  it('knows Score’s Rookie/Traded sets', () => {
+    expect(names('1990', 'Score Traded')).toEqual(['1990 Score Traded', '1990 Score Rookie/Traded'])
+    expect(names('1990', 'Topps Traded')).toEqual(['1990 Topps Traded'])
+  })
+
   it('covers high numbers, spelling and Bowman Chrome Draft', () => {
     expect(names('2023', 'Topps Heritage High Number')).toEqual(['2023 Topps Heritage High Number', '2023 Topps Heritage', '2023 Heritage'])
     expect(names('2016', 'Topps Allen and Ginter’s')).toContain('2016 Topps Allen & Ginter')
@@ -180,6 +185,22 @@ describe('parseSetPage', () => {
     expect(of('1989 Topps Baseball Autographs')).toEqual([['Black', 199]])
     // A version row starts a subset of its own.
     expect(of('Stars Of MLB Chrome')).toEqual([['Red Refractor', 70]])
+  })
+
+  it('leaves out the tags after a name, but not a suffix or a team card', () => {
+    const items = ['1 Corbin Carroll RD', '2 Aaron Sanchez FS', '3 Luis Arraez / Jeff McNeil LL NL RBI', '4 Michael Harris II', '5 Angels TC', '6 J.P. Crawford RD RC', '7 CC Sabathia', '8 Michael Harris II RD', '9 Number 42 Retired across MLB']
+    const page = [h(1, 'Checklist'), h(2, 'Base Set'), list(items)].join('\n')
+    expect(parseSetPage(page).cards.map((c) => c.player)).toEqual([
+      'Corbin Carroll',
+      'Aaron Sanchez',
+      'Luis Arraez / Jeff McNeil',
+      'Michael Harris II',
+      'Angels TC',
+      'J.P. Crawford',
+      'CC Sabathia',
+      'Michael Harris II',
+      'Number 42 Retired across MLB',
+    ])
   })
 
   it('reads the checklist by insert, skipping variations and the parallels list', () => {

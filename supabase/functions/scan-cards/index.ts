@@ -1285,7 +1285,7 @@ async function importSet(
     } else {
       const parsed = parseSetPage(found.html, found.variant, found.title.replace(/^\S+ /, ''))
       const theirs = inserts.get(setKey(set)) ?? []
-      const source_url = CARDPEDIA_PAGE + encodeURIComponent(found.title.replace(/ /g, '_'))
+      const source_url = CARDPEDIA_PAGE + encodeURIComponent(found.title.replace(/ /g, '_')).replace(/%2F/g, '/')
       const tagged = { source: 'cardpedia', source_url }
       const parallels = withCollectorInserts(parsed.parallels, theirs).map((p) => ({ ...setRefOf(set), ...p, ...tagged }))
       const cards = withCollectorInserts(parsed.cards, theirs).map((c) => ({
