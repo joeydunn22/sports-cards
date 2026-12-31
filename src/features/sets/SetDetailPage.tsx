@@ -109,10 +109,11 @@ export function SetDetailPage() {
  * Where the set's Baseball Cardpedia data came from, with a way to read it again or, when the names
  * don't match, to point the set at the right page (say, "2011 Bowman Draft Picks & Prospects").
  */
-function CardpediaPanel({ set, found }: { set: SetRef; found: CardpediaImport | null }) {
+export function CardpediaPanel({ set, found }: { set: SetRef; found: CardpediaImport | null }) {
   const importer = useImportFromCardpedia()
   const [editing, setEditing] = useState(false)
   const [page, setPage] = useState('')
+  const missing = found?.status === 'not_found'
   const search = `https://baseballcardpedia.com/index.php?search=${encodeURIComponent(`${set.year} ${set.set_name}`)}`
   const pageUrl = (title: string) =>
     `https://baseballcardpedia.com/index.php/${encodeURIComponent(title.replace(/ \(Chrome\)$/, '').replace(/ /g, '_')).replace(/%2F/g, '/')}`
@@ -139,17 +140,45 @@ function CardpediaPanel({ set, found }: { set: SetRef; found: CardpediaImport | 
         </p>
       ) : found.status === 'not_found' ? (
         <p className="text-amber-300">
-          {found.error ?? 'No page matches this set’s name.'} If it’s there under another name,{' '}
-          <a href={search} target="_blank" rel="noreferrer" className="underline">
-            search Cardpedia
-          </a>{' '}
-          and enter the page’s title below.
+          {found.error ?? 'No page matches this set’s name.'}
         </p>
       ) : (
         <p className="text-amber-300">Couldn’t read it: {found.error}</p>
       )}
       {importer.error && <p className="text-red-300">{importer.error.message}</p>}
-      {editing || found?.status === 'not_found' ? (
+      {!editing && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={importer.isPending}
+            onClick={() => importer.mutate({ sets: [set], again: true })}
+            className={`${buttonSecondary} min-h-11 text-sm`}
+          >
+            {importer.isPending
+              ? 'Reading…'
+              : missing
+                ? 'Look again (free)'
+                : found
+                  ? 'Read again'
+                  : 'Get it from Cardpedia (free)'}
+          </button>
+          {found && !missing && (
+            <button type="button" onClick={() => setEditing(true)} className="min-h-11 px-2 text-sm text-accent-400">
+              Use a different page
+            </button>
+          )}
+        </div>
+      )}
+      {missing && (
+        <p className="text-ink-400">
+          Still not found?{' '}
+          <a href={search} target="_blank" rel="noreferrer" className="text-accent-400 underline">
+            Search Cardpedia
+          </a>{' '}
+          and enter the page’s title.
+        </p>
+      )}
+      {(editing || missing) && (
         <form onSubmit={submitPage} className="flex flex-wrap items-center gap-2">
           <input
             value={page}
@@ -158,26 +187,10 @@ function CardpediaPanel({ set, found }: { set: SetRef; found: CardpediaImport | 
             aria-label="Cardpedia page title"
             className={`${inputClass} min-w-0 flex-1`}
           />
-          <button type="submit" disabled={importer.isPending || !page.trim()} className={`${buttonPrimary} min-h-11`}>
+          <button type="submit" disabled={importer.isPending || !page.trim()} className={`${buttonSecondary} min-h-11`}>
             {importer.isPending ? 'Reading…' : 'Use this page'}
           </button>
         </form>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={importer.isPending}
-            onClick={() => importer.mutate({ sets: [set], again: true })}
-            className={`${buttonSecondary} min-h-11 text-sm`}
-          >
-            {importer.isPending ? 'Reading…' : found ? 'Read again' : 'Get it from Cardpedia (free)'}
-          </button>
-          {found && (
-            <button type="button" onClick={() => setEditing(true)} className="min-h-11 px-2 text-sm text-accent-400">
-              Use a different page
-            </button>
-          )}
-        </div>
       )}
     </section>
   )
