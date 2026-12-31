@@ -11,6 +11,8 @@ import {
   usePasskeys,
   useRemovePasskey,
 } from '../../hooks/usePasskeys'
+import { BackupPanel } from '../backup/BackupPanel'
+import { StoragePanel } from '../backup/StoragePanel'
 import { ImportExportSections } from '../import-export/ImportExportPage'
 import { AI_MODELS, getAiModel, setAiModel, type AiModel } from '../scan/aiModel'
 import { NO_KNOWN_SETS, useKnownSets } from '../../hooks/useKnownSets'
@@ -37,6 +39,8 @@ export function MorePage() {
       </Group>
 
       <Group title="Data">
+        <BackupPanel />
+        <StoragePanel />
         <ImportExportSections />
       </Group>
 

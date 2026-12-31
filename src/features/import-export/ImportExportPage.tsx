@@ -37,14 +37,14 @@ export function ImportExportSections() {
       <section className={`${panel} flex flex-col gap-3 p-4`}>
         <h2 className="text-lg font-semibold">Export</h2>
         <p className="text-sm text-ink-400">
-          Download every card (including sold ones) as a CSV. It opens in Excel or Google Sheets and doubles as a
-          backup.
+          Download every card (including sold ones) as a CSV. It opens in Excel or Google Sheets. It has no
+          photos; “Back up everything” does.
         </p>
         <button
           type="button"
           disabled={cards.length === 0}
           onClick={() => downloadFile(`sports-cards-${today()}.csv`, cardsToCsv(cards))}
-          className={`${buttonPrimary} self-start`}
+          className={`${buttonSecondary} self-start`}
         >
           <Icon name="download" size={18} /> Download CSV ({cards.length} {cards.length === 1 ? 'card' : 'cards'})
         </button>
