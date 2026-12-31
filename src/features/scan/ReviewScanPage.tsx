@@ -34,9 +34,14 @@ import {
   sortForReview,
   type Extraction,
 } from './extraction'
-import { rememberScanValues, reviewValues } from './scanDefaults'
+import { deckEdits, rememberScanValues, reviewValues } from './scanDefaults'
 import { useParallelLookup } from '../sets/useParallelLookup'
 import { useSetHelp } from '../sets/useSetHelp'
+
+const REVIEWS: Record<string, { path: string; label: string } | undefined> = {
+  deck: { path: '/scan/review', label: 'Quick review' },
+  sheet: { path: '/scan/sheet', label: 'Review sheet' },
+}
 
 /** Check one scanned card's details, then save it to the collection. */
 export function ReviewScanPage() {
@@ -59,15 +64,18 @@ export function ReviewScanPage() {
   const parallelLookup = useParallelLookup(ai)
   useScanPolling(scans)
 
-  // Opened from the rapid review deck: done here, back to the deck.
-  const fromDeck = searchParams.get('from') === 'deck'
+  // Opened from the rapid review deck or the review sheet: done here, back there.
+  const from = REVIEWS[searchParams.get('from') ?? '']
   const index = scans.findIndex((s) => s.id === id)
   const scan = scans[index]
   // After this one, go to the next card in the inbox (or the one before, at the end).
-  const nextId = fromDeck ? undefined : (scans[index + 1]?.id ?? scans[index - 1]?.id)
-  const goNext = () => navigate(fromDeck ? '/scan/review' : nextId ? `/scan/${nextId}` : '/scan', { replace: true })
+  const nextId = from ? undefined : (scans[index + 1]?.id ?? scans[index - 1]?.id)
+  const goNext = () => navigate(from ? from.path : nextId ? `/scan/${nextId}` : '/scan', { replace: true })
   // The form only reads these when it mounts; its key changes when the AI result arrives.
-  const initialValues = useMemo(() => (scan ? reviewValues(scan, suggestions.team) : null), [scan, suggestions.team])
+  const initialValues = useMemo(
+    () => (scan ? { ...reviewValues(scan, suggestions.team), ...deckEdits(scan.id) } : null),
+    [scan, suggestions.team],
+  )
   const extraction = scan ? asExtraction(scan.extraction) : null
   const read = scan?.status === 'ready' || scan?.status === 'looking_up'
   const notes = read && extraction ? fieldNotes(extraction) : {}
@@ -119,8 +127,8 @@ export function ReviewScanPage() {
       <PageHeader
         title="Review card"
         subtitle={`${index + 1} of ${scans.length} in the inbox`}
-        backTo={fromDeck ? '/scan/review' : '/scan'}
-        backLabel={fromDeck ? 'Quick review' : 'Inbox'}
+        backTo={from?.path ?? '/scan'}
+        backLabel={from?.label ?? 'Inbox'}
       />
       <CardPhotos key={scan.id} front={scan.front_image_path} back={scan.back_image_path} pair />
       <AiStatus
@@ -143,7 +151,7 @@ export function ReviewScanPage() {
         fieldNotes={notes}
         unnumbered={read && extraction != null && readUnnumbered(extraction)}
         mode="edit"
-        submitLabel={fromDeck ? 'Save & back' : nextId ? 'Save & next' : 'Save card'}
+        submitLabel={from ? 'Save & back' : nextId ? 'Save & next' : 'Save card'}
         initialValues={initialValues}
         suggestions={suggestions}
         duplicates={{ cards, askOnSave: true }}

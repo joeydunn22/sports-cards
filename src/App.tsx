@@ -14,6 +14,7 @@ import { TouchUpPage } from './features/photos/TouchUpPage'
 import { BulkPage } from './features/scan/BulkPage'
 import { CapturePage } from './features/scan/CapturePage'
 import { RapidReviewPage } from './features/scan/RapidReviewPage'
+import { ReviewSheetPage } from './features/scan/ReviewSheetPage'
 import { ReviewScanPage } from './features/scan/ReviewScanPage'
 import { ScanPage } from './features/scan/ScanPage'
 import { SetDetailPage } from './features/sets/SetDetailPage'
@@ -41,6 +42,7 @@ export default function App() {
                 <Route path="/scan/new" element={<CapturePage />} />
                 <Route path="/scan/bulk" element={<BulkPage />} />
                 <Route path="/scan/review" element={<RapidReviewPage />} />
+                <Route path="/scan/sheet" element={<ReviewSheetPage />} />
                 <Route path="/scan/:id" element={<ReviewScanPage />} />
                 <Route path="/more" element={<MorePage />} />
                 <Route path="/photos/touch-up" element={<TouchUpPage />} />

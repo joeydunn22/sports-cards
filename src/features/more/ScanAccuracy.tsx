@@ -1,5 +1,5 @@
 import { panel } from '../../components/ui'
-import { useScanAccuracy } from '../../hooks/useScanAccuracy'
+import { useCleanAccuracy, useScanAccuracy } from '../../hooks/useScanAccuracy'
 import { accuracyByModel } from '../scan/accuracy'
 import { modelLabel } from '../scan/aiModel'
 import { fieldLabel } from '../scan/extraction'
@@ -9,6 +9,7 @@ const percent = (part: number, whole: number) => `${Math.round((part / whole) * 
 /** How often the AI's readings needed no correction, per model, from the scans reviewed so far. */
 export function ScanAccuracy() {
   const { data: rows, error } = useScanAccuracy()
+  const { data: clean } = useCleanAccuracy()
   const models = accuracyByModel(rows ?? [])
   return (
     <section className={`${panel} flex flex-col gap-3 p-4`}>
@@ -16,6 +17,11 @@ export function ScanAccuracy() {
         <h2 className="text-lg font-semibold">AI accuracy</h2>
         <p className="text-sm text-ink-400">How the AI’s readings compare with what you saved.</p>
       </div>
+      {clean != null && clean.cards > 0 && (
+        <p className="text-sm text-ink-300">
+          Cards with nothing flagged (the review sheet’s): {clean.right} of {clean.cards} were right.
+        </p>
+      )}
       {error ? (
         <p className="text-sm text-red-300">Couldn’t load it: {error.message}</p>
       ) : models.length === 0 ? (

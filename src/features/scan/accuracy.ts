@@ -1,6 +1,8 @@
 import type { CardInput } from '../../types/card'
 import { standardTeam } from '../cards/teams'
+import type { Json } from '../../lib/database.types'
 import type { Extraction } from './extraction'
+import { isClean } from './rapidReview'
 
 /**
  * How well the AI reads cards, measured against what the collector saved. Each reviewed scan becomes one
@@ -121,4 +123,10 @@ export function accuracyByModel(rows: Pick<ReadingRow, 'model' | 'first_wrong' |
       }
     })
     .sort((a, b) => b.cards - a.cards)
+}
+
+/** Of the cards the AI had no doubt about (the ones the review sheet offers), how many were right as read. */
+export function cleanAccuracy(rows: { extraction: Json; final_wrong: string[] }[]): { cards: number; right: number } {
+  const clean = rows.filter((r) => isClean({ status: 'ready', extraction: r.extraction }))
+  return { cards: clean.length, right: clean.filter((r) => r.final_wrong.length === 0).length }
 }

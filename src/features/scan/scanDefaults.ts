@@ -30,6 +30,19 @@ export function reviewValues(scan: CardScan, knownTeams: string[] = []): CardFor
   return { ...values, team: standardTeam(values.team, { ...values, known: knownTeams }) }
 }
 
+/** Answers given in the quick review, per scan. */
+export type DeckEdits = Record<string, Partial<CardFormValues>>
+export const DECK_EDITS_KEY = 'sports-cards:deck-edits'
+
+/** What was answered in the quick review for this card, so opening its form doesn't lose it. */
+export function deckEdits(id: string): Partial<CardFormValues> {
+  try {
+    return (JSON.parse(sessionStorage.getItem(DECK_EDITS_KEY) ?? '{}') as DeckEdits)[id] ?? {}
+  } catch {
+    return {}
+  }
+}
+
 function carriedOver(): CardFormValues {
   try {
     const stored = sessionStorage.getItem(LAST_VALUES_KEY)

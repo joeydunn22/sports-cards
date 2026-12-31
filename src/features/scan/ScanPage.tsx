@@ -13,6 +13,8 @@ import { SetListTrouble } from '../sets/SetListTrouble'
 import { readRequest } from '../ai/requests'
 import { useAiApproval } from '../ai/useAiApproval'
 import { getAiModel } from './aiModel'
+import { sheetItems } from './rapidReview'
+import { reviewValues } from './scanDefaults'
 import { asExtraction, inboxSection, needsYouReason, sortForReview, type InboxSection } from './extraction'
 
 const SECTIONS: { id: InboxSection; title: string; hint?: string }[] = [
@@ -44,6 +46,7 @@ export function ScanPage() {
   const sorted = sortForReview(scans)
   const bySection = (id: InboxSection) => sorted.filter((s) => inboxSection(s) === id)
   const needsYou = bySection('needs-you').length
+  const clean = sheetItems(sorted, cards, (s) => reviewValues(s)).length
   const done = needsYou + bySection('ready').length
   const photoTrouble = needsYou >= PHOTO_TROUBLE.minCards && needsYou / done >= PHOTO_TROUBLE.share
 
@@ -140,10 +143,17 @@ export function ScanPage() {
                   </div>
                   {hint && <p className="-mt-1 text-xs text-ink-500">{hint}</p>}
                   {id === 'ready' && (
-                    <Link to="/scan/review" className={`${buttonPrimary} mb-1 min-h-12`}>
-                      <Icon name="cards" size={18} /> Quick review {items.length} ready{' '}
-                      {items.length === 1 ? 'card' : 'cards'}
-                    </Link>
+                    <div className="mb-1 flex flex-col gap-2">
+                      {clean > 1 && (
+                        <Link to="/scan/sheet" className={`${buttonPrimary} min-h-12`}>
+                          <Icon name="check" size={18} /> Check {clean} clean cards at once
+                        </Link>
+                      )}
+                      <Link to="/scan/review" className={`${clean > 1 ? buttonSecondary : buttonPrimary} min-h-12`}>
+                        <Icon name="cards" size={18} /> Quick review {items.length} ready{' '}
+                        {items.length === 1 ? 'card' : 'cards'}
+                      </Link>
+                    </div>
                   )}
                   <ul className="flex flex-col gap-2">
                     {items.map((scan) => (

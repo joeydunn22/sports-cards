@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyCardForm, toCardInput } from '../cards/cardSchema'
-import { accuracyByModel, readingRow } from './accuracy'
+import { cleanAccuracy, accuracyByModel, readingRow } from './accuracy'
 
 const saved = toCardInput({
   ...emptyCardForm,
@@ -73,5 +73,17 @@ describe('accuracyByModel', () => {
     const [a, b] = accuracyByModel([row([], []), row(['year'], []), row(['parallel'], ['parallel']), row([], [], 'b')])
     expect(a).toEqual({ model: 'a', cards: 3, right: 2, rightFirst: 1, worst: [{ field: 'parallel', count: 1 }] })
     expect(b.cards).toBe(1)
+  })
+})
+
+describe('cleanAccuracy', () => {
+  it('counts only cards without a flag', () => {
+    const read = { player: 'A', year: '2023', set_name: 'Topps', card_number: '1', sport: 'Baseball' }
+    const rows = [
+      { extraction: read, final_wrong: [] },
+      { extraction: read, final_wrong: ['parallel'] },
+      { extraction: { ...read, uncertain_fields: ['parallel'] }, final_wrong: ['parallel'] },
+    ]
+    expect(cleanAccuracy(rows)).toEqual({ cards: 2, right: 1 })
   })
 })
