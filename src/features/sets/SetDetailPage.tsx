@@ -115,7 +115,7 @@ function CardpediaPanel({ set, found }: { set: SetRef; found: CardpediaImport | 
   const [page, setPage] = useState('')
   const search = `https://baseballcardpedia.com/index.php?search=${encodeURIComponent(`${set.year} ${set.set_name}`)}`
   const pageUrl = (title: string) =>
-    `https://baseballcardpedia.com/index.php/${encodeURIComponent(title.replace(/ \(Chrome\)$/, '').replace(/ /g, '_'))}`
+    `https://baseballcardpedia.com/index.php/${encodeURIComponent(title.replace(/ \(Chrome\)$/, '').replace(/ /g, '_')).replace(/%2F/g, '/')}`
 
   function submitPage(e: FormEvent) {
     e.preventDefault()
