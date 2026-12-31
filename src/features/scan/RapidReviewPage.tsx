@@ -7,23 +7,22 @@ import { NO_CARDS, useCards } from '../../hooks/useCards'
 import { useSessionState } from '../../hooks/useSessionState'
 import { NO_SCANS, useConfirmScan, useScanPolling, useScans } from '../../hooks/useScans'
 import { flashSaved, recordSave, savedThisSession } from '../../lib/feedback'
-import { formatSerial } from '../../lib/format'
 import type { CardScan } from '../../types/card'
 import { CardPhotos } from '../cards/CardPhotos'
 import { toCardInput, type CardFormValues } from '../cards/cardSchema'
-import { cardTitle } from '../cards/cardText'
 import { buildSuggestions, rememberSport } from '../cards/suggestions'
-import { asExtraction, fieldNotes, inboxSection, sortForReview, type FieldNotes } from './extraction'
+import { DeckReadout } from './DeckReadout'
+import { inboxSection, sortForReview } from './extraction'
 import { quickSaveBlocker } from './rapidReview'
-import { rememberScanValues, reviewValues } from './scanDefaults'
+import { DECK_EDITS_KEY, rememberScanValues, reviewValues, type DeckEdits } from './scanDefaults'
 
 /** How far (px) a card has to be dragged sideways to count as a swipe. */
 const SWIPE = 110
 
 /**
- * Rapid review: the inbox's ready cards one at a time, every field on show. Swipe right (or Save) to
- * save it as read, left (or Fix) to open the full form; on the photos a swipe flips front and back instead. Cards the deck can't save safely (a blank
- * required field, a card already owned) only offer the form.
+ * Rapid review: the inbox's ready cards one at a time, every field on show and the doubtful ones answered in place. Swipe right (or Save) to
+ * save it as read, left (or Fix) to open the full form; on the photos a swipe flips front and back instead. Cards the deck can't save safely (a required
+ * field still blank, a card already owned) only offer the form.
  */
 export function RapidReviewPage() {
   const navigate = useNavigate()
@@ -44,7 +43,13 @@ export function RapidReviewPage() {
   const ready = useMemo(() => sortForReview(scans).filter((s) => inboxSection(s) === 'ready'), [scans])
   const queue = ready.filter((s) => !skipped.includes(s.id) && !saving.includes(s.id))
   const scan = queue[0]
-  const values = useMemo(() => (scan ? reviewValues(scan, suggestions.team) : null), [scan, suggestions.team])
+  // Answers given on the card itself; the full form picks them up too.
+  const [edits, setEdits] = useSessionState<DeckEdits>(DECK_EDITS_KEY, {})
+  const answered = scan ? edits[scan.id] : undefined
+  const values = useMemo(
+    () => (scan ? { ...reviewValues(scan, suggestions.team), ...answered } : null),
+    [scan, suggestions.team, answered],
+  )
   const blocker = values ? quickSaveBlocker(values, cards) : null
 
   function save(scan: CardScan, values: CardFormValues) {
@@ -114,7 +119,12 @@ export function RapidReviewPage() {
             onSave={blocker ? undefined : () => save(scan, values)}
             onFix={() => fix(scan)}
           >
-            <Readout scan={scan} values={values} />
+            <DeckReadout
+              scan={scan}
+              values={values}
+              answered={answered ?? {}}
+              onAnswer={(change) => setEdits((all) => ({ ...all, [scan.id]: { ...all[scan.id], ...change } }))}
+            />
           </SwipeCard>
 
           <div className="fixed inset-x-0 bottom-0 z-10 border-t border-white/[0.05] bg-ink-950/85 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
@@ -202,64 +212,6 @@ function SwipeCard({ photos, children, onSave, onFix }: SwipeCardProps) {
         {children}
       </div>
     </div>
-  )
-}
-
-const FLAG_NAMES = [
-  ['is_rookie', 'RC'],
-  ['is_first_bowman', '1st Bowman'],
-  ['is_auto', 'Auto'],
-  ['is_relic', 'Relic'],
-] as const
-
-/** Every field the card will be saved with; the ones the AI flagged are amber with its note. */
-function Readout({ scan, values: v }: { scan: CardScan; values: CardFormValues }) {
-  const extraction = asExtraction(scan.extraction)
-  const notes: FieldNotes = extraction ? fieldNotes(extraction) : {}
-  const serial = formatSerial(v.serial_number ? Number(v.serial_number) : null, v.print_run ? Number(v.print_run) : null)
-  const flags = FLAG_NAMES.filter(([name]) => v[name]).map(([, label]) => label)
-  const flagNote = FLAG_NAMES.map(([name]) => notes[name]).find(Boolean)
-  const rows: [label: string, value: string, note?: string][] = [
-    ['Year', v.year, notes.year],
-    ['Set', v.set_name, notes.set_name],
-    ['Card #', v.card_number, notes.card_number],
-    ['Insert', v.insert_name || 'Base', notes.insert_name],
-    ['Parallel', v.parallel || 'Base', notes.parallel],
-    ...(v.variation || notes.variation
-      ? [['Variation', v.variation || 'Not sure', notes.variation] as [string, string, string?]]
-      : []),
-    ['Numbered', serial || 'No', notes.serial_number ?? notes.print_run],
-    ['Team', v.team, notes.team],
-    ['Sport', v.sport, notes.sport],
-    ['Flags', flags.join(' · ') || 'None', flagNote],
-  ]
-  if (v.is_graded || notes.is_graded) {
-    rows.push(['Graded', v.is_graded ? [v.grade_company, v.grade].filter(Boolean).join(' ') || 'Yes' : 'No', notes.is_graded ?? notes.grade_company ?? notes.grade])
-  }
-  if (v.is_graded) rows.push(['Cert #', v.cert_number, notes.cert_number])
-  if (Number(v.quantity) > 1) rows.push(['Quantity', v.quantity])
-
-  return (
-    <section className={`${panel} -mt-2 p-4`}>
-      <p className="text-[13px] text-ink-500">{cardTitle(toCardInput(v))}</p>
-      <h2 className={`mt-0.5 text-2xl font-bold tracking-tight ${notes.player ? 'text-amber-200' : 'text-ink-50'}`}>
-        {v.player || 'No player'}
-      </h2>
-      {notes.player && <p className="text-xs text-amber-300">{notes.player}</p>}
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
-        {rows.map(([label, value, note]) => (
-          <div key={label} className={note ? '-mx-2 col-span-2 rounded-lg bg-amber-950/50 px-2 py-1.5' : ''}>
-            <dt className="text-[11px] font-semibold tracking-[0.06em] text-ink-500 uppercase">{label}</dt>
-            <dd className={`text-[15px] ${note ? 'text-amber-100' : value ? 'text-ink-100' : 'text-ink-600'}`}>
-              {value || 'Blank'}
-            </dd>
-            {note && <p className="text-xs text-amber-300">{note}</p>}
-          </div>
-        ))}
-      </dl>
-      {extraction?.notes && <p className="mt-3 text-sm text-ink-400">{extraction.notes}</p>}
-      {extraction?.back?.kind === 'unchecked' && <p className="mt-3 text-sm text-ink-400">{extraction.back.note}</p>}
-    </section>
   )
 }
 
