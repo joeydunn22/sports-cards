@@ -5,10 +5,12 @@ import { inputClass } from '../../components/Field'
 import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
 import { VersionTag } from '../../components/VersionTag'
+import { WorkingNote } from '../../components/WorkingNote'
 import { buttonPrimary, buttonSecondary } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
 import { useSavedFilters } from '../../hooks/useSavedFilters'
 import { useSessionState } from '../../hooks/useSessionState'
+import { useStraightenPhotos } from '../../hooks/useStraightenPhotos'
 import { searchCards } from './cardSearch'
 import { CardList, CardTable } from './CardTable'
 import {
@@ -44,6 +46,7 @@ const VIEWS: [View, string, string][] = [
 export function CollectionPage() {
   const { data, isPending, error } = useCards()
   const cards = data ?? NO_CARDS
+  const straightening = useStraightenPhotos('cards', cards)
   const [filters, saveFilters] = useSessionState<CardFilters>('sports-cards:filters', emptyFilters)
   const [sorting, setSorting] = useSessionState<SortingState>('sports-cards:sorting', DEFAULT_SORTING)
   const [searchSorting, setSearchSorting] = useSessionState<SortingState>('sports-cards:search-sorting', BEST_MATCH)
@@ -113,6 +116,11 @@ export function CollectionPage() {
   return (
     <main className="mx-auto max-w-6xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 md:pt-8">
       <PageHeader title="Collection" subtitle={<span className="tabular-nums">{subtitle}</span>} actions={headerActions} />
+      {straightening > 0 && (
+        <WorkingNote>
+          Straightening photos: {straightening} {straightening === 1 ? 'card' : 'cards'} to go. Keep the app open.
+        </WorkingNote>
+      )}
 
       {cards.length === 0 ? (
         <EmptyCollection />

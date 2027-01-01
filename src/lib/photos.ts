@@ -1,4 +1,4 @@
-import { findFlawInBackground, findInBackground, touchUpInBackground } from './backgroundTouchUp'
+import { findFlawInBackground, findInBackground, squareUpInBackground, touchUpInBackground } from './backgroundTouchUp'
 import { FLAW_MAX_EDGE } from './sharpness'
 import { padBox, type Box, type Pixels } from './cardDetect'
 import { FIND_MAX, quadBox, savedArea, type Outline } from './cardFinder'
@@ -11,7 +11,8 @@ import { insetQuad, type Point, type Quad } from './photoEdit'
  * marks a photo already straightened to the card, so the automatic touch-up doesn't straighten it again;
  * `-auto` after it marks a photo that had the whole automatic touch-up when it was taken, so a card saved
  * with such photos skips the touch-up page. `-glare` after those marks a photo with part of the card lost under
- * glare, for the "Needs better photo" filter.
+ * glare, for the "Needs better photo" filter. `-whole` is a photo made again from the AI's copy, `-square` after it
+ * one that was straightened too.
  */
 
 export const PHOTO_BUCKET = 'card-photos'
@@ -32,11 +33,11 @@ const STRAIGHTEN_MAX_EDGE = 2000
 
 export type Side = 'front' | 'back'
 
-export type PhotoMarks = { whole?: boolean; flat?: boolean; auto?: boolean; glare?: boolean }
+export type PhotoMarks = { whole?: boolean; square?: boolean; flat?: boolean; auto?: boolean; glare?: boolean }
 
 export function photoPath(userId: string, photoId: string, side: Side, ext: 'webp' | 'jpg', marks: PhotoMarks = {}): string {
-  const { whole, flat, auto, glare } = marks
-  return `${userId}/${photoId}-${side}${whole ? '-whole' : ''}${flat ? '-flat' : ''}${auto ? '-auto' : ''}${glare ? '-glare' : ''}.${ext}`
+  const { whole, square, flat, auto, glare } = marks
+  return `${userId}/${photoId}-${side}${whole ? '-whole' : ''}${square ? '-square' : ''}${flat ? '-flat' : ''}${auto ? '-auto' : ''}${glare ? '-glare' : ''}.${ext}`
 }
 
 /** The unedited copy the AI reads, kept while the card is in the inbox. */
@@ -46,7 +47,12 @@ export function rawPhotoPath(userId: string, photoId: string, side: Side, ext: '
 
 /** Was this photo made again from the AI's copy, whole and the right way up? */
 export function isWholePhoto(path: string): boolean {
-  return /-whole(-flat)?(-auto)?(-glare)?\.\w+$/.test(path)
+  return /-whole(-square)?(-flat)?(-auto)?(-glare)?\.\w+$/.test(path)
+}
+
+/** Was this whole photo made before such photos were straightened too? */
+export function needsSquaring(path: string | null): path is string {
+  return path !== null && isWholePhoto(path) && !path.includes('-whole-square')
 }
 
 /** Was this photo saved already straightened to the card? */
@@ -200,16 +206,30 @@ export async function wholePhoto(raw: Blob, turn: number): Promise<CardCrop> {
   const img = await loadImage(raw)
   const whole = turned(cut(img, { x: 0, y: 0, w: 1, h: 1 }), turn)
   releaseImage(img)
-  const { pixels, glare } = await touchUpInBackground(canvasPixels(whole), {
+  const copy = canvasPixels(whole)
+  releaseCanvas(whole)
+  const { pixels, glare } = await touchUpInBackground((await squareUpInBackground(copy, RAW_MAX_EDGE)) ?? copy, {
     flat: true,
     card: insetQuad(ROUND_CARD),
     maxEdge: PHOTO_MAX_EDGE,
   })
-  releaseCanvas(whole)
   const canvas = drawPixels(pixels)
-  const crop = await finishPhoto(canvas, { whole: true, flat: true, auto: true, glare })
+  const crop = await finishPhoto(canvas, { whole: true, square: true, flat: true, auto: true, glare })
   releaseCanvas(canvas)
   return crop
+}
+
+/** A whole photo from before those were straightened, now with its card straight. One that is already stays as it was. */
+export async function squarePhoto(saved: Blob, path: string): Promise<CardCrop> {
+  const img = await loadImage(saved)
+  const pixels = imagePixels(img)
+  releaseImage(img)
+  const squared = await squareUpInBackground(pixels, PHOTO_MAX_EDGE)
+  const canvas = drawPixels(squared ?? pixels)
+  const marks = { whole: true, square: true, flat: true, auto: isAutoPhoto(path), glare: isGlarePhoto(path) }
+  const crop = await finishPhoto(canvas, marks)
+  releaseCanvas(canvas)
+  return squared ? crop : { ...crop, photo: { blob: saved, ext: path.endsWith('.webp') ? 'webp' : 'jpg' } }
 }
 
 /** One card straight from the photo for the AI, with all of its holder (a slab's label): no straightening or color changes, only turned upright. */

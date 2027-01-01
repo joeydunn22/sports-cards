@@ -14,6 +14,8 @@ import { applyHomography, downscale, FULL_FRAME, homography, warpPerspective, ty
 export const FIND_MAX = 2000
 /** Regions are found on a copy this size. */
 const REGION_MAX = 1000
+/** Enough to see how one card lies in its own photo. */
+const ONE_CARD_MAX = 500
 /** Each holder is flattened to this long edge, with this margin round it, to look for the card in it. */
 const VIEW_EDGE = 600
 const VIEW_MARGIN = 0.04
@@ -120,7 +122,8 @@ export function findCardOutlines(pixels: Pixels): Outline[] {
     const holders = cardShaped ? [snapHolder(small, rough)] : cardsInRegion(small, box, map)
     for (const h of holders) {
       const outline = cardInHolder(pixels, normalize(h, width, height), map)
-      const all = [outline.holder, outline.quad, ...(cardShaped ? [normalize(rough, width, height)] : [])]
+      // The card first: it lies the way the photo should, and can lie a little askew in its holder.
+      const all = [outline.quad, outline.holder, ...(cardShaped ? [normalize(rough, width, height)] : [])]
       found.push({ ...outline, keep: areaRound(all, width, height) })
     }
   }
@@ -149,6 +152,22 @@ export function findCardAt(photo: Pixels, tap: Point, others: Quad[]): Outline {
   const best = clearest(candidates)
   const quad = normalize(best?.quad ?? uprightCard(at, size, width, height), width, height)
   return { quad, holder: quad, keep: areaRound([quad], width, height) }
+}
+
+/** In a photo of one card: the smallest share of it that the card, or a frame printed on it, takes up. */
+const MIN_ONE_CARD = 0.3
+
+/** The clearest card shape in a photo of one card: its edges, its holder's or a frame printed on it, which all lie the same way. */
+export function oneCardShape(photo: Pixels): Quad | null {
+  const pixels = downscale(photo, ONE_CARD_MAX)
+  const { width, height } = pixels
+  const middle = { x: width / 2, y: height / 2 }
+  const shapes = (needed: typeof SURE) =>
+    cardShapes(pixels, { x0: 0, y0: 0, x1: width, y1: height }, needed, CARD_TOLERANCE + 0.03).filter(
+      (c) => c.area >= MIN_ONE_CARD * width * height && containsPoint(c.quad, middle),
+    )
+  const best = clearest(shapes(SURE)) ?? clearest(shapes(LIKELY))
+  return best && normalize(best.quad, width, height)
 }
 
 /** Top-to-bottom rows, left-to-right within a row. */
