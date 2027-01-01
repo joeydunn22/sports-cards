@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
+import { useGoBack } from '../../hooks/useGoBack'
 import { quadBox, type Outline } from '../../lib/cardFinder'
 import { findCards, loadImage, type Side } from '../../lib/photos'
 import { OutlineEditor } from '../scan/OutlineEditor'
@@ -25,7 +25,7 @@ type NewPhotoProps = {
 
 /** Takes or picks a photo and the one card in it: a photo of a whole stack works too, with a tap on the card. */
 export function NewPhoto({ side, title, replacing, backTo, onSave }: NewPhotoProps) {
-  const navigate = useNavigate()
+  const goBack = useGoBack()
   const [shot, setShot] = useState<Shot | null>(null)
   const [busy, setBusy] = useState<'finding' | 'saving' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -60,7 +60,7 @@ export function NewPhoto({ side, title, replacing, backTo, onSave }: NewPhotoPro
     setError(null)
     try {
       await onSave(shot.image, shot.outlines[0])
-      navigate(backTo, { replace: true })
+      goBack(backTo, { replace: true })
     } catch (e) {
       setError(`Couldn’t save: ${e instanceof Error ? e.message : String(e)}`)
       setBusy(null)
@@ -74,9 +74,9 @@ export function NewPhoto({ side, title, replacing, backTo, onSave }: NewPhotoPro
           <h1 className="text-xl font-bold tracking-tight">New {side} photo</h1>
           <p className="truncate text-sm text-ink-400">{title}</p>
         </div>
-        <Link to={backTo} className="flex min-h-11 shrink-0 items-center px-2 text-sm font-medium text-accent-400">
+        <button type="button" onClick={() => goBack(backTo)} className="min-h-11 shrink-0 px-2 text-sm font-medium text-accent-400">
           Cancel
-        </Link>
+        </button>
       </header>
 
       {shot && (

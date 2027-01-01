@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary } from '../../components/ui'
 import { useCards, useReplaceCardPhoto } from '../../hooks/useCards'
+import { useGoBack } from '../../hooks/useGoBack'
 import { usePhotoImage } from '../../hooks/usePhotos'
 import { touchUpInBackground } from '../../lib/backgroundTouchUp'
 import type { TouchUpChange } from '../../lib/autoTouchUp'
@@ -86,7 +87,7 @@ export function PhotoEditorPage() {
 type PhotoEditorProps = { card: Card; side: Side; path: string; image: HTMLImageElement }
 
 function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
-  const navigate = useNavigate()
+  const goBack = useGoBack()
   const replace = useReplaceCardPhoto()
   const original = useMemo<Step>(() => ({ pixels: imagePixels(image), flat: isFlatPhoto(path), glare: isGlarePhoto(path), changes: null }), [image, path])
   const [current, setCurrent] = useState<Step>(original)
@@ -171,7 +172,7 @@ function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
 
   function leave(to: string) {
     if (edited && !window.confirm('Discard your changes to this photo?')) return
-    navigate(to)
+    goBack(to)
   }
 
   async function save() {
@@ -180,7 +181,7 @@ function PhotoEditor({ card, side, path, image }: PhotoEditorProps) {
     try {
       const crop = await finishPhoto(drawPixels(current.pixels), { flat: current.flat, glare: current.glare })
       await replace.mutateAsync({ card, side, crop })
-      navigate(backTo)
+      goBack(backTo)
     } catch (e) {
       setError(`Couldn’t save: ${e instanceof Error ? e.message : String(e)}`)
       setBusy(false)

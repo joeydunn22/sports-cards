@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeCard } from '../../test/makeCard'
 import { searchCards } from './cardSearch'
-import { distinctValues, emptyFilters, filterCards, groupCards, summarize } from './collection'
+import { distinctValues, emptyFilters, filterCards, groupCards, groupKey, summarize } from './collection'
 
 const ohtani = makeCard({ player: 'Shohei Ohtani', team: 'Dodgers', is_rookie: true, estimated_value: 100, quantity: 2 })
 const soto = makeCard({ player: 'Juan Soto', set_name: 'Bowman Chrome', is_auto: true, print_run: 99, purchase_price: 40 })
@@ -92,7 +92,7 @@ describe('groupCards', () => {
       ['2023 Topps', 3],
     ])
     expect(groups[1].cover).toBe(b)
-    expect(groups[1].fields).toEqual({ year: '2023', set_name: 'Topps' })
+    expect([a, b, c, d].filter((card) => groupKey(card, 'set') === groups[1].key)).toEqual([a, b, d])
   })
 
   it('with a search, puts the group with the closest match before bigger ones', () => {
@@ -110,6 +110,6 @@ describe('groupCards', () => {
     ])
     const teams = groupCards([a, b, c, d], 'team')
     expect(teams.map((g) => [g.label, g.count])).toEqual([['Los Angeles Angels', 5]])
-    expect(teams[0].fields).toEqual({ team: 'Los Angeles Angels' })
+    expect([a, b, c, d].filter((card) => groupKey(card, 'team') === teams[0].key)).toEqual([a, b, c])
   })
 })

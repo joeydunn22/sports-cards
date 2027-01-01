@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import { BackLink } from '../../components/BackLink'
 import { CountBadge } from '../../components/CountBadge'
 import { Icon } from '../../components/Icon'
 import { buttonSecondary, panel, sectionTitle } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
+import { usePageScroll } from '../../hooks/usePageScroll'
 import { formatSerial } from '../../lib/format'
 import type { Card } from '../../types/card'
 import { CardBadges } from './CardBadges'
@@ -23,6 +25,7 @@ export type CardOrder = { order?: string[]; value?: boolean }
 export function CardDetailPage() {
   const { id } = useParams()
   const location = useLocation()
+  usePageScroll()
   const { data, isPending } = useCards()
   const cards = data ?? NO_CARDS
   const card = cards.find((c) => c.id === id)
@@ -57,12 +60,7 @@ export function CardDetailPage() {
     <main className="relative isolate mx-auto max-w-3xl px-4 pt-[env(safe-area-inset-top)] pb-10 md:pt-4">
       <TeamWash colors={colors} />
       <div className="flex min-h-11 items-center justify-between">
-        <Link
-          to={fromValue ? '/value' : '/'}
-          className="-ml-2 flex min-h-11 items-center gap-0.5 pr-2 text-[15px] font-medium text-accent-400 active:text-accent-300"
-        >
-          <Icon name="back" size={20} /> {fromValue ? 'Value' : 'Collection'}
-        </Link>
+        <BackLink to={fromValue ? '/value' : '/'}>{fromValue ? 'Value' : 'Collection'}</BackLink>
         <div className="flex items-center gap-1">
           {order && at >= 0 && (
             <>

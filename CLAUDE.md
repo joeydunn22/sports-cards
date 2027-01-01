@@ -34,7 +34,7 @@ A private, mobile-first progressive web app (PWA) for cataloging my sports card 
 ## Project structure
 ```
 src/
-  components/      shared UI: Field, ToggleChip, Icon (inline SVG set), PageHeader, ui.ts (button/panel classes),
+  components/      shared UI: Field, ToggleChip, Icon (inline SVG set), PageHeader, ui.ts (button/panel classes), BackLink,
                    CountBadge (gold square with the number of copies), Layout (bottom tabs on phone, top nav on desktop; hidden on task pages), SavedFlash (check on save),
                    ZoomImage (pinch / double-tap zoom), Lightbox (full screen, swipe front/back), SidePicker (Front | Back, arrows), WholePhoto (shows a photo only once it has fully loaded)
   features/
@@ -97,7 +97,7 @@ src/
     photoLight.ts  lighting (pure, tested): autoLight() (falloff, colour cast, levels), adjustLight() sliders + sharpen
     backgroundTouchUp.ts  finding and touch-up in web workers (touchUpWorker.ts running photoJobs.ts), in place if none
   hooks/           useAuth, usePasskeys (Face ID), useCards, useScans (inbox, upload, AI submit/poll), usePhotos (signed URLs, upload),
-                   useSessionState, useSavedFilters, useSetParallels / useChecklist (one set at a time), useKnownSets (Sets page counts),
+                   useSessionState, useSavedFilters, useGoBack, usePageScroll, useSetParallels / useChecklist (one set at a time), useKnownSets (Sets page counts),
                    useDescriptions (described sets, useSetLists), useTeamRoster (MLB's rosters),
                    useCardpedia (imports), usePriceHistory, useStorage (photo files, leftovers)
   dev/             demo.ts: dev-only `?demo` mode with sample cards, for checking the UI without logging in
@@ -356,6 +356,9 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **Limits:** complete and team sets need a Cardpedia checklist, so baseball only; without one it says so and adds nothing. Topps' boxed team sets have their own numbering and no free checklist.
   - **Who played where** comes from MLB's public stats API, straight from the browser, because checklists hardly ever know teams. Its notice (gdx.mlb.com/components/copyright.txt) allows individual, non-commercial, non-bulk use: one team per request, never a whole league. Players who came from another club around the card's year are under "Check these". A prospect who wasn't on the big league roster isn't found.
   - Described cards without a photo don't change the checklist or parallel lists, and deleting a saved card hands its spot back to Cardpedia (triggers in `20270101064147_described_cards.sql`).
+- **Opened sets and the phone's swipes (built 2027-01-01, after I got stuck in a set and a swipe opened an old card):** tapping a set, player, team or described set opens it as a step of its own in the browser history (`OpenList` in `CollectionPage.tsx`, router state), not as a filter. Its header, the back swipe and the Collection tab all lead out, and each opened list has its own filters.
+  - Back links and saves go back in history instead of opening the list again on top (`useGoBack`, `BackLink`, `lib/trail.ts`). Use them for any new "back"; pushing leaves old cards in the swipe history.
+  - Swiping right to left is the iPhone's own "forward": it can still reopen the page just left, until something else is opened. An app can't switch that off reliably.
 - **On hold (2027-01-01, my decision):** card locations (a label per scanned stack) and a binder view (a photo grid of the collection). Don't build them until I ask.
 
 ## Roadmap

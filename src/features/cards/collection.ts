@@ -125,8 +125,13 @@ export type CardGroup = {
   count: number
   /** The first card with a photo (else the first card), for the row's thumbnail. */
   cover: Card
-  /** The filter fields that narrow the list to this group. */
-  fields: Partial<Record<FilterField, string>>
+}
+
+/** What puts cards in the same group; null when the card is in none (no team). */
+export function groupKey(card: Card, by: GroupBy): string | null {
+  if (by === 'set') return setKey(card)
+  if (by === 'player') return nameKey(card.player)
+  return card.team?.trim().toLowerCase() || null
 }
 
 /** Groups (already filtered) cards by set, player or team; biggest groups first, then by name (with a search, the closest match first). Cards with no team are left out of the team view. */
@@ -135,9 +140,8 @@ export function groupCards(cards: Card[], by: GroupBy, found: SearchResult | nul
   const closest = new Map<string, number>()
   const groups = new Map<string, CardGroup>()
   for (const card of cards) {
-    const team = card.team?.trim()
-    if (by === 'team' && !team) continue
-    const key = by === 'set' ? setKey(card) : by === 'player' ? nameKey(card.player) : team!.toLowerCase()
+    const key = groupKey(card, by)
+    if (key === null) continue
     closest.set(key, Math.min(closest.get(key) ?? Infinity, score(card)))
     const group = groups.get(key)
     if (group) {
@@ -147,15 +151,9 @@ export function groupCards(cards: Card[], by: GroupBy, found: SearchResult | nul
     }
     groups.set(key, {
       key,
-      label: by === 'set' ? `${card.year} ${card.set_name}` : by === 'player' ? card.player : team!,
+      label: by === 'set' ? `${card.year} ${card.set_name}` : by === 'player' ? card.player : card.team!.trim(),
       count: card.quantity,
       cover: card,
-      fields:
-        by === 'set'
-          ? { year: card.year, set_name: card.set_name }
-          : by === 'player'
-            ? { player: card.player }
-            : { team: team! },
     })
   }
   return [...groups.values()].sort(

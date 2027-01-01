@@ -56,7 +56,7 @@ export function DescribedSetHeader({ set, onlyWaiting, onOnlyWaiting, onClose }:
         onClick={onClose}
         className="-my-2 -ml-1 flex min-h-11 items-center gap-0.5 self-start pr-2 text-[15px] font-medium text-accent-400"
       >
-        <Icon name="back" size={20} /> All cards
+        <Icon name="back" size={20} /> Collection
       </button>
       <div>
         <h2 className="text-lg font-semibold tracking-tight text-ink-50">{set.description.title}</h2>

@@ -1,6 +1,7 @@
 import type { SortingState } from '@tanstack/react-table'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { BackLink } from '../../components/BackLink'
 import { inputClass } from '../../components/Field'
 import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
@@ -9,6 +10,8 @@ import { WorkingNote } from '../../components/WorkingNote'
 import { buttonPrimary, buttonSecondary } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
 import { NO_DESCRIPTIONS, useDescriptions } from '../../hooks/useDescriptions'
+import { useGoBack } from '../../hooks/useGoBack'
+import { usePageScroll } from '../../hooks/usePageScroll'
 import { useSavedFilters } from '../../hooks/useSavedFilters'
 import { useSessionState } from '../../hooks/useSessionState'
 import { useStraightenPhotos } from '../../hooks/useStraightenPhotos'
@@ -19,6 +22,7 @@ import {
   emptyFilters,
   filterCards,
   groupCards,
+  groupKey,
   summarize,
   type CardFilters,
   type CardGroup,
@@ -46,25 +50,57 @@ const VIEWS: [View, string, string][] = [
   ['team', 'Teams', 'team'],
 ]
 
+/**
+ * A set, player, team or described set that was opened from the list (router state). Each is a step of its own
+ * in the phone's history, so the back button and the back swipe both return to the list it came from.
+ */
+type OpenList = {
+  group?: { by: GroupBy; key: string; label: string }
+  describedSet?: string
+  /** What the list was filtered by when this was opened. From then on each has its own. */
+  filters?: CardFilters
+}
+
 export function CollectionPage() {
+  const { data } = useCards()
+  const straightening = useStraightenPhotos('cards', data ?? NO_CARDS)
+  const { key, state } = useLocation()
+  const open = state as OpenList | null
+  const inside = Boolean(open?.group || open?.describedSet)
+  return <CollectionList key={inside ? key : 'all'} id={inside ? `:${key}` : ''} from={inside ? open! : {}} straightening={straightening} />
+}
+
+type CollectionListProps = {
+  /** Keeps what's remembered for an opened set apart from the whole collection's. */
+  id: string
+  from: OpenList
+  straightening: number
+}
+
+function CollectionList({ id, from, straightening }: CollectionListProps) {
+  const { group } = from
+  const navigate = useNavigate()
+  const goBack = useGoBack()
+  usePageScroll()
   const { data, isPending, error } = useCards()
   const allCards = data ?? NO_CARDS
   const { data: descriptions = NO_DESCRIPTIONS } = useDescriptions()
   // A described set that's open: everything below works on its cards only.
-  const [openSet, setOpenSet] = useSessionState<string | null>('sports-cards:described-set', null)
   const sets = useMemo(() => describedSets(allCards, descriptions), [allCards, descriptions])
-  const open = sets.find((s) => s.description.id === openSet)
+  const open = sets.find((s) => s.description.id === from.describedSet)
   const openId = open?.description.id
   const cards = useMemo(
-    () => (openId ? allCards.filter((c) => c.description_id === openId) : allCards),
-    [allCards, openId],
+    () =>
+      openId || group
+        ? allCards.filter((c) => (!openId || c.description_id === openId) && (!group || groupKey(c, group.by) === group.key))
+        : allCards,
+    [allCards, openId, group],
   )
-  const straightening = useStraightenPhotos('cards', allCards)
-  const [filters, saveFilters] = useSessionState<CardFilters>('sports-cards:filters', emptyFilters)
+  const [filters, saveFilters] = useSessionState<CardFilters>(`sports-cards:filters${id}`, from.filters ?? emptyFilters)
   const [sorting, setSorting] = useSessionState<SortingState>('sports-cards:sorting', DEFAULT_SORTING)
   const [searchSorting, setSearchSorting] = useSessionState<SortingState>('sports-cards:search-sorting', BEST_MATCH)
   const [showFilters, setShowFilters] = useState(false)
-  const [view, setView] = useSessionState<View>('sports-cards:view', 'cards')
+  const [view, setView] = useSessionState<View>(`sports-cards:view${id}`, 'cards')
   const saved = useSavedFilters()
 
   const found = useMemo(() => searchCards(cards, filters.search), [cards, filters.search])
@@ -75,7 +111,7 @@ export function CollectionPage() {
   const changeSorting = found ? setSearchSorting : setSorting
   const activeFilters = countActiveFilters(filters)
   // Plainly browsing, a described set is one entry; a search or filter finds every card in it.
-  const plain = !open && !filters.search.trim() && activeFilters === 0
+  const plain = !open && !group && !filters.search.trim() && activeFilters === 0
   const listed = useMemo(() => (plain ? withoutWaiting(filtered, sets) : filtered), [plain, filtered, sets])
   // Copies of one card are a single entry with a count.
   const entries = useMemo(() => groupCopies(listed), [listed])
@@ -108,18 +144,9 @@ export function CollectionPage() {
     )
   }
 
-  function showSet(id: string | null) {
-    setOpenSet(id)
-    setFilters({ ...emptyFilters })
-    setView('cards')
-    window.scrollTo({ top: 0 })
-  }
-  // A group's row narrows the list to its cards.
-  function openGroup(group: CardGroup) {
-    setFilters({ ...filters, fields: { ...filters.fields, ...group.fields } })
-    setView('cards')
-    window.scrollTo({ top: 0 })
-  }
+  const openList = (list: OpenList) => navigate('/', { state: list })
+  const openGroup = ({ key, label }: CardGroup) =>
+    openList({ describedSet: openId, group: { by: view as GroupBy, key, label }, filters })
   const noun = VIEWS.find(([v]) => v === view)![2]
   const shownCount = view === 'cards' ? entries.length : groups.length
   const countLine =
@@ -131,29 +158,36 @@ export function CollectionPage() {
 
   const subtitle = [
     plural(summary.totalCards, 'card'),
-    plural(summary.players, 'player'),
-    plural(summary.sets, 'set'),
-  ].join(' · ')
+    group?.by !== 'player' && plural(summary.players, 'player'),
+    group?.by !== 'set' && plural(summary.sets, 'set'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <main className="mx-auto max-w-6xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 md:pt-8">
-      <PageHeader title="Collection" subtitle={<span className="tabular-nums">{subtitle}</span>} actions={headerActions} />
+      {group && <BackLink to="/">{VIEWS.find(([v]) => v === group.by)![1]}</BackLink>}
+      <PageHeader
+        title={group?.label ?? 'Collection'}
+        subtitle={<span className="tabular-nums">{subtitle}</span>}
+        actions={headerActions}
+      />
       {straightening > 0 && (
         <WorkingNote>
           Straightening photos: {straightening} {straightening === 1 ? 'card' : 'cards'} to go. Keep the app open.
         </WorkingNote>
       )}
 
-      {open && (
+      {open && !group && (
         <DescribedSetHeader
           set={open}
           onlyWaiting={filters.flags.includes('no_photo')}
           onOnlyWaiting={(on) => setFilters({ ...filters, flags: on ? [...filters.flags, 'no_photo'] : filters.flags.filter((f) => f !== 'no_photo') })}
-          onClose={() => showSet(null)}
+          onClose={() => goBack('/')}
         />
       )}
 
-      {cards.length === 0 ? (
+      {allCards.length === 0 ? (
         <EmptyCollection />
       ) : (
         <>
@@ -204,24 +238,37 @@ export function CollectionPage() {
 
           <QuickFilters filters={filters} saved={saved.list} onChange={setFilters} />
 
-          <div className="mb-3 grid grid-cols-4 rounded-full bg-ink-900 p-1 ring-1 ring-white/[0.04]" role="group" aria-label="View">
-            {VIEWS.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={view === value}
-                onClick={() => setView(value)}
-                className={`min-h-10 rounded-full text-sm font-medium transition-colors ${
-                  view === value ? 'bg-ink-700 text-ink-50' : 'text-ink-400 active:text-ink-200'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {!group && (
+            <div className="mb-3 grid grid-cols-4 rounded-full bg-ink-900 p-1 ring-1 ring-white/[0.04]" role="group" aria-label="View">
+              {VIEWS.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={view === value}
+                  onClick={() => setView(value)}
+                  className={`min-h-10 rounded-full text-sm font-medium transition-colors ${
+                    view === value ? 'bg-ink-700 text-ink-50' : 'text-ink-400 active:text-ink-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="mb-2 flex min-h-11 items-center justify-between gap-3 text-[13px] text-ink-500">
-            <p className="tabular-nums">{countLine}</p>
+            <div className="flex items-center gap-1">
+              <p className="tabular-nums">{countLine}</p>
+              {activeFilters > 0 && shownCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilters({ ...emptyFilters, search: filters.search })}
+                  className="min-h-11 px-2 font-medium text-accent-400"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
             <label className={`relative items-center md:hidden ${view === 'cards' ? 'flex' : 'hidden'}`}>
               <span className="sr-only">Sort by</span>
               <select
@@ -245,7 +292,7 @@ export function CollectionPage() {
             </label>
           </div>
 
-          {plain && view === 'cards' && <DescribedSetList sets={sets} onOpen={showSet} />}
+          {plain && view === 'cards' && <DescribedSetList sets={sets} onOpen={(describedSet) => openList({ describedSet })} />}
 
           {found?.close && shownCount > 0 && (
             <p className="mb-3 text-sm text-ink-300">No exact match. Showing the closest.</p>
@@ -254,13 +301,15 @@ export function CollectionPage() {
           {shownCount === 0 && plain && view === 'cards' && sets.length > 0 ? null : shownCount === 0 ? (
             <div className="px-6 py-14 text-center">
               <p className="text-ink-300">No cards match.</p>
-              <button
-                type="button"
-                onClick={() => setFilters({ ...emptyFilters })}
-                className="mt-2 min-h-11 text-sm font-medium text-accent-400"
-              >
-                Clear search and filters
-              </button>
+              {(activeFilters > 0 || filters.search.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => setFilters({ ...emptyFilters })}
+                  className="mt-2 min-h-11 text-sm font-medium text-accent-400"
+                >
+                  Clear search and filters
+                </button>
+              )}
             </div>
           ) : view !== 'cards' ? (
             <GroupList groups={groups} by={view} onPick={openGroup} />

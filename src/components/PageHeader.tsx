@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
-import { Icon } from './Icon'
+import { BackLink } from './BackLink'
 
 type PageHeaderProps = {
   title: string
@@ -19,14 +18,9 @@ export function PageHeader({ title, subtitle, backTo, backLabel = 'Back', backSt
   return (
     <header className="mb-6 flex flex-col gap-1">
       {backTo && (
-        <Link
-          to={backTo}
-          state={backState}
-          className="-ml-2 flex min-h-11 items-center gap-0.5 self-start pr-2 text-[15px] font-medium text-accent-400 active:text-accent-300"
-        >
-          <Icon name="back" size={20} />
+        <BackLink to={backTo} state={backState}>
           {backLabel}
-        </Link>
+        </BackLink>
       )}
       {eyebrow && <div className="mt-1 text-[12px] font-semibold tracking-[0.08em] uppercase">{eyebrow}</div>}
       <div className="flex items-center justify-between gap-3">

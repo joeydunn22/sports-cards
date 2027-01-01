@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
 import { buttonDanger, buttonSecondary } from '../../components/ui'
 import { NO_CARDS, useCards, useDeleteCard, useUpdateCard } from '../../hooks/useCards'
+import { useGoBack } from '../../hooks/useGoBack'
 import { flashSaved } from '../../lib/feedback'
 import { useSetHelp } from '../sets/useSetHelp'
 import { CardBadges } from './CardBadges'
@@ -22,7 +23,7 @@ export function EditCardPage() {
   const updateCard = useUpdateCard()
   const deleteCard = useDeleteCard()
   const setHelp = useSetHelp()
-  const navigate = useNavigate()
+  const goBack = useGoBack()
   const suggestions = useMemo(() => buildSuggestions(cards), [cards])
   const card = cards.find((c) => c.id === id)
   // The collection's order rides along (router state), so the card screen keeps its next/previous.
@@ -45,13 +46,13 @@ export function EditCardPage() {
     // Optimistic: the list updates immediately; we navigate once the save is confirmed.
     await updateCard.mutateAsync({ id: card!.id, input: toCardInput(values) })
     flashSaved()
-    navigate(detailPath, { replace: true, state: location.state })
+    goBack(detailPath, { replace: true, state: location.state })
   }
 
   function handleDelete() {
     if (!window.confirm(`Delete "${cardTitle(card!)}"? This can’t be undone.`)) return
     deleteCard.mutate(card!.id)
-    navigate('/')
+    goBack('/')
   }
 
   const colors = teamColors(card.team, card)
