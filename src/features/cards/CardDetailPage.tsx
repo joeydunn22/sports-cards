@@ -8,6 +8,7 @@ import type { Card } from '../../types/card'
 import { CardBadges } from './CardBadges'
 import { CardPhotos } from './CardPhotos'
 import { isSold } from './collection'
+import { SellPanel } from '../sell/SellPanel'
 import { ValuePanel } from '../value/ValuePanel'
 import { teamColors } from './teamColors'
 import { TeamRule, TeamWash } from './TeamWash'
@@ -160,6 +161,7 @@ function Details({ card, openValue }: { card: Card; openValue: boolean }) {
         <FieldList rows={identity} />
       </section>
       <ValuePanel card={card} open={openValue} />
+      {!isSold(card) && <SellPanel card={card} />}
     </div>
   )
 }

@@ -155,6 +155,17 @@ async function encode(c: HTMLCanvasElement, quality: number): Promise<EncodedIma
   return { blob: jpeg, ext: 'jpg' }
 }
 
+/** A stored photo as a JPEG, which every other app takes. */
+export async function toJpeg(photo: Blob): Promise<Blob> {
+  const img = await loadImage(photo)
+  const full = cut(img, { x: 0, y: 0, w: 1, h: 1 })
+  releaseImage(img)
+  const jpeg = await new Promise<Blob | null>((resolve) => full.toBlob(resolve, 'image/jpeg', 0.92))
+  releaseCanvas(full)
+  if (!jpeg) throw new Error('Could not encode the photo.')
+  return jpeg
+}
+
 /** A photo ready to store, with the marks its file name gets. */
 export type CardCrop = PhotoMarks & { photo: EncodedImage; thumb: EncodedImage }
 

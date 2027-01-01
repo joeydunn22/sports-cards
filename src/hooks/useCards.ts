@@ -4,6 +4,7 @@ import { photoPath, thumbPath, type CardCrop, type Side } from '../lib/photos'
 import { supabase } from '../lib/supabase'
 import { currentUserId, removePhotos, uploadPhoto } from './usePhotos'
 import type { Card, CardInput } from '../types/card'
+import { soldCopy, type Sale } from '../features/sell/listing'
 
 export const CARDS_KEY = ['cards'] as const
 /** Stable fallback while loading, so memoized derivations don't recompute every render. */
@@ -93,6 +94,39 @@ export function useAddQuantity() {
     onSuccess: (card) => {
       queryClient.setQueryData<Card[]>(CARDS_KEY, (old) => old?.map((c) => (c.id === card.id ? card : c)))
     },
+  })
+}
+
+/** Marks a card sold. With several copies, one is split off as sold and the rest stay as they are. */
+export function useSellCard() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ card, sale }: { card: Card; sale: Sale }): Promise<Card[]> => {
+      const one = card.quantity === 1
+      const kept = one ? { ...card, ...sale } : { ...card, quantity: card.quantity - 1 }
+      if (IS_DEMO) return one ? [kept] : [kept, { ...card, ...soldCopy(card, sale), id: crypto.randomUUID() }]
+      const added = one ? null : await supabase.from('cards').insert(soldCopy(card, sale)).select().single()
+      if (added?.error) throw added.error
+      // Only from the count on screen: a second tap can't take off another copy.
+      const { data, error } = await supabase
+        .from('cards')
+        .update(one ? sale : { quantity: kept.quantity })
+        .eq('id', card.id)
+        .eq('quantity', card.quantity)
+        .select()
+        .single()
+      if (error) {
+        if (added) await supabase.from('cards').delete().eq('id', added.data.id)
+        throw error
+      }
+      return added ? [data, added.data] : [data]
+    },
+    onSuccess: ([kept, sold]) =>
+      queryClient.setQueryData<Card[]>(CARDS_KEY, (old) => {
+        const next = replaceInCache(old, [kept])
+        return sold && next ? [sold, ...next] : next
+      }),
+    onError: () => queryClient.invalidateQueries({ queryKey: CARDS_KEY }),
   })
 }
 

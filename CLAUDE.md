@@ -69,6 +69,7 @@ src/
                    useSetHelp (the form's per-set parallels + checklist, free Cardpedia lookup), useParallelLookup
                    (form's paid lookup button)
     photos/        TouchUpPage (automatic touch-up, a batch of 8 at a time, before/after review), useTouchUpBatch
+    sell/          SellPanel (on the card screen), listing.ts (eBay title and description, splitting off a sold copy)
     value/         ValuePage (/value), ValuePanel (on the card screen), soldSearch.ts, valueTotals.ts
     backup/        BackupPanel, StoragePanel (on More), backupPlan.ts (parts, leftovers), saveFile.ts
     more/          MorePage: team name fixes, import/export, AI model choice, photo touch-up, sign out
@@ -86,6 +87,7 @@ src/
     autoTouchUp.ts the automatic pass: cut to the card, then lighting; reports glare, never paints
     glare.ts       hasGlare(): is part of the card blown out to pure white (pure, tested)
     cardEdges.ts   findCardEdges(): a card or its toploader by four straight colour edges (pure, tested); works on carpet
+    sharpness.ts   findFlaw(): a card's photo too blurry or glared to read (pure, tested)
     printRun.ts    which way a card's print runs, to save backs the right way up (pure, tested)
     photoLight.ts  lighting (pure, tested): autoLight() (falloff, colour cast, levels), adjustLight() sliders + sharpen
     backgroundTouchUp.ts  finding and touch-up in web workers (touchUpWorker.ts running photoJobs.ts), in place if none
@@ -199,7 +201,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 - The list view shows cards on mobile and a sortable table on desktop. Filters cover sport, year, set, insert, parallel, player, team, the boolean flags, graded and serial-numbered.
 - Edits are optimistic through TanStack Query, and deletes need a confirmation.
 
-## Current status (updated 2026-12-28)
+## Current status (updated 2027-01-01)
 - **Live app:** https://joeydunn22.github.io/sports-cards/
 - **Repo:** https://github.com/joeydunn22/sports-cards (public; GitHub user `joeydunn22`).
 - **Supabase project ref:** `algnikifgctzpkwplvtq` (URL `https://algnikifgctzpkwplvtq.supabase.co`).
@@ -329,6 +331,13 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
 - **Values, starting free (built 2026-12-31, my pick; untested on my phone):** "Check sold prices on eBay" in a card's Value section opens eBay's sold listings for that exact card (`soldSearch.ts`; a wider search for when there are none), and I type what it's worth, per copy. More → Value has the total, by sport, top cards, and what isn't valued yet with graded, autos and low-numbered first. A trigger on `cards` writes every new amount to `price_history`. SportsCardsPro has an API for subscribers; its price and terms weren't confirmed.
 - **Backup and photo storage (built 2026-12-31, my pick; untested on my phone):** More → Back up everything saves ZIPs of `cards.csv` plus every saved card's photos (named with the card's id), 50 MB a part, through the share sheet on a phone. Photos can't be imported back yet. "Photo storage" shows the space used and the old photos nothing uses, and deletes them only after I've looked and confirmed; files from the last 24 hours are never listed. Most leftovers came from `useRecutScans`, which keeps the old files on purpose.
 
+- **Photo check at the table (built 2027-01-01, my pick; untested with my real photos):** `sharpness.ts` looks at every card when a photo is opened: blurry (how steep the sharpest edges are) or strong glare. The card's number turns amber and a line says which cards to take again; it never blocks the upload. Thresholds (`BLURRY_BELOW`, `GLARED`) were set on made-up cards, for clear cases only; adjust them to my real photos.
+- **Reading with the app closed (built 2027-01-01, my pick; not yet seen working with real cards):** after cards are sent, `scan-cards` calls itself (`watch`, `watch.ts`): every 45 seconds it collects what's ready and sends second looks, until nothing is out.
+  - It runs as me, so it ends with my sign-in, after about an hour; the app still polls while open and carries on from there. No service key. Supabase allows a function 30 calls to itself a minute, and 150 seconds a call.
+  - The app and the background check can't collect the same batch twice: the first to mark it does (`claimBatch()`, kept in `card_scans.error` while a card is out).
+- **Sell helper (built 2027-01-01, my pick; untested on my phone):** the Sell section on the card screen (`features/sell/`): an eBay title of at most 80 characters (`ebayTitle()`) and a description to copy, the photos as JPEGs for the share sheet, sold prices, and Mark sold. Selling one of several copies splits it into a row of its own without photos: two rows must never share photo files, since deleting one deletes them.
+- **On hold (2027-01-01, my decision):** card locations (a label per scanned stack) and a binder view (a photo grid of the collection). Don't build them until I ask.
+
 ## Roadmap
 - **Phase 0: Setup (done).** Git repo, Vite scaffold, Tailwind, oxlint, Supabase project plus the first migration with RLS, email + password login (account created in the dashboard, sign-ups disabled), the GitHub Pages deploy workflow, and the Supabase keep-alive workflow.
 - **Phase 1: MVP (built and deployed; waiting on my phone testing).** Card CRUD, quick-add form, list with search/sort/filter, CSV export and import (export doubles as a backup), PWA install, and a collection summary (cards, players, sets).
@@ -344,7 +353,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **Test before scanning the collection:** about 20 tricky cards in toploaders, shot 9, 6 and 4 per photo and one at a time, each run with and without search. Compare errors and cost to choose the layout. I'm happy to iterate.
 - **Phase 3: Valuation (started: Value page, eBay sold links and `price_history` are built).** Next, evaluate a pricing source (SportsCardsPro/PriceCharting API is the leading candidate; eBay sold-comps data is restricted). Calls go through a Supabase Edge Function, and value history goes in the `price_history` table.
 - **Phase 4: eBay listing.** Connect eBay through OAuth via an Edge Function, using the eBay Sell Inventory API. Create a listing from a card, prefilling the title from the card's fields and attaching its photos. Track the listing status on the card (add status columns at that point).
-- **Later ideas:** tracking fields (storage location, tags, notes, want list), bulk edit, a collection view of existing duplicates.
+- **Later ideas:** importing a backup's photos again (Claude's pick for the next round), tracking fields (storage location, tags, notes, want list), bulk edit, a collection view of existing duplicates.
 
 ## Working conventions for Claude
 - Stay inside this project folder. Sibling folders, such as other projects in the same parent directory, are unrelated: don't read, search or edit them.

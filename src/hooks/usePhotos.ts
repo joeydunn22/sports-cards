@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { demoPhotoUrl, IS_DEMO } from '../dev/demo'
-import { loadImage, PHOTO_BUCKET, thumbPath, type EncodedImage } from '../lib/photos'
+import { loadImage, PHOTO_BUCKET, thumbPath, toJpeg, type EncodedImage } from '../lib/photos'
 import { supabase } from '../lib/supabase'
 
 /** Signed URLs last an hour; refresh a little before they expire. */
@@ -31,6 +31,25 @@ export function usePhotoImage(path: string | null | undefined) {
     staleTime: Infinity,
     gcTime: 0,
     queryFn: async () => loadImage(await downloadPhoto(path!)),
+  })
+}
+
+/** A card's photos as files for another app. Made ahead: a share sheet only opens right from a tap. */
+export function usePhotoFiles(paths: (string | null)[], name: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['photo-files', ...paths, name],
+    enabled,
+    staleTime: Infinity,
+    gcTime: 60_000,
+    queryFn: async () => {
+      const files: File[] = []
+      for (const [i, path] of paths.entries()) {
+        if (!path) continue
+        const jpeg = await toJpeg(await downloadPhoto(path))
+        files.push(new File([jpeg], `${name} ${i === 0 ? 'front' : 'back'}.jpg`, { type: 'image/jpeg' }))
+      }
+      return files
+    },
   })
 }
 
