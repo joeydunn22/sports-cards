@@ -158,6 +158,9 @@ const SLAB_PAIR = 0.65
 /** A slab outlined wider than this has lost its label. */
 const SLAB_WHOLE = 0.665
 
+/** A holder outlined this much shorter than on the other side is missing a part. */
+const HOLDER_SHORT = 0.92
+
 function holderRatio({ width, height }: MatchPhoto, { holder }: Outline): number {
   const side = (i: number, j: number) => Math.hypot((holder[i].x - holder[j].x) * width, (holder[i].y - holder[j].y) * height)
   const [w, h] = [(side(0, 1) + side(3, 2)) / 2, (side(0, 3) + side(1, 2)) / 2]
@@ -167,7 +170,7 @@ function holderRatio({ width, height }: MatchPhoto, { holder }: Outline): number
 const isSlab = (front: MatchPhoto, f: Outline, back: MatchPhoto, b: Outline) =>
   (holderRatio(front, f) + holderRatio(back, b)) / 2 < SLAB_PAIR
 
-/** Slabs outlined whole, label and all, on both sides; one side's outline helps where the other lost the label. */
+/** Slabs outlined whole, label and all, on both sides; one side's outline helps where the other lost the label, or part of any holder. */
 export function wholeSlabs(front: MatchPhoto, back: MatchPhoto): { front: Outline[]; back: Outline[] } | null {
   const match = matchBacks(front, back)
   if (!match || match.misfit > FILL_MISFIT) return null
@@ -178,9 +181,24 @@ export function wholeSlabs(front: MatchPhoto, back: MatchPhoto): { front: Outlin
     const holder = holderRatio(own, outline) < SLAB_WHOLE ? outline.holder : upright(other.holder.map(move), own)
     return { ...outline, quad: holder, holder, keep: areaRound([holder, savedArea(outline)], own.width, own.height) }
   }
+  const longSide = ({ width, height }: MatchPhoto, quad: Quad) => {
+    const side = (i: number, j: number) => Math.hypot((quad[i].x - quad[j].x) * width, (quad[i].y - quad[j].y) * height)
+    return Math.max(side(0, 1), side(0, 3))
+  }
+  /** Keeps what the other side shows as well, where this outline is clearly shorter: part of the holder was missed. */
+  const extend = (own: MatchPhoto, outline: Outline, other: Outline, move: (p: Point) => Point): Outline => {
+    const seen = upright(other.holder.map(move), own)
+    if (longSide(own, outline.holder) > HOLDER_SHORT * longSide(own, seen)) return outline
+    changed = true
+    return { ...outline, keep: areaRound([outline.quad, savedArea(outline), seen], own.width, own.height) }
+  }
   match.order.forEach((b, i) => {
     const [f, k] = [front.outlines[i], back.outlines[b]]
-    if (!isSlab(front, f, back, k)) return
+    if (!isSlab(front, f, back, k)) {
+      out.front[i] = extend(front, f, k, toFront)
+      out.back[b] = extend(back, k, f, toBack)
+      return
+    }
     out.front[i] = whole(front, f, k, toFront)
     out.back[b] = whole(back, k, f, toBack)
     changed = true

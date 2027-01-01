@@ -90,6 +90,9 @@ export type Outline = { quad: Quad; holder: Quad; keep?: Quad; flaw?: Flaw }
 /** Room left round everything found, as a share of its long side: edges come out this far off now and then. */
 const KEEP_MARGIN = 0.03
 
+/** Room round a card outlined by a tap: only its own edges are known, not its holder's. */
+const TAP_MARGIN = 0.08
+
 /** The part of the photo that is saved for a card. */
 export const savedArea = ({ quad, keep }: Outline): Quad => keep ?? quad
 
@@ -151,7 +154,7 @@ export function findCardAt(photo: Pixels, tap: Point, others: Quad[]): Outline {
   )
   const best = clearest(candidates)
   const quad = normalize(best?.quad ?? uprightCard(at, size, width, height), width, height)
-  return { quad, holder: quad, keep: areaRound([quad], width, height) }
+  return { quad, holder: quad, keep: areaRound([quad], width, height, TAP_MARGIN) }
 }
 
 /** In a photo of one card: the smallest share of it that the card, or a frame printed on it, takes up. */

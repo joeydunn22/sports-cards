@@ -127,7 +127,13 @@ export function ReviewScanPage() {
         backTo={from?.path ?? '/scan'}
         backLabel={from?.label ?? 'Inbox'}
       />
-      <CardPhotos key={scan.id} front={scan.front_image_path} back={scan.back_image_path} pair />
+      <CardPhotos
+        key={scan.id}
+        front={scan.front_image_path}
+        back={scan.back_image_path}
+        retakeLink={(side) => `/scan/${scan.id}/photo/${side}/new${from ? `?from=${searchParams.get('from')}` : ''}`}
+        pair
+      />
       <AiStatus
         scan={scan}
         extraction={extraction}

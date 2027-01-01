@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { demoCard, demoScans, IS_DEMO } from '../dev/demo'
 import { readingRow } from '../features/scan/accuracy'
 import { asExtraction } from '../features/scan/extraction'
-import { isWholePhoto, photoPath, photosDone, rawPhotoPath, thumbPath, UPRIGHT_SINCE, type CardCrop, type EncodedImage } from '../lib/photos'
+import { isWholePhoto, photoPath, photosDone, rawPhotoPath, thumbPath, UPRIGHT_SINCE, type CardCrop, type EncodedImage, type Side } from '../lib/photos'
 import { supabase } from '../lib/supabase'
 import type { Json } from '../lib/database.types'
 import type { Card, CardInput, CardScan } from '../types/card'
@@ -157,6 +157,40 @@ export function useCreateScans() {
       }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: SCANS_KEY }),
+  })
+}
+
+type ScanPhotoReplacement = { scan: CardScan; side: Side; crop: ScanCrop }
+
+/** Replaces one side's photos of a card in the inbox, the AI's copy included. What was read stays as it is. */
+export function useReplaceScanPhoto() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ scan, side, crop }: ScanPhotoReplacement): Promise<CardScan> => {
+      if (IS_DEMO) return scan
+      const userId = await currentUserId()
+      const id = crypto.randomUUID()
+      const path = photoPath(userId, id, side, crop.photo.ext, crop)
+      const raw = rawPhotoPath(userId, id, side, crop.raw.ext)
+      await Promise.all([uploadPhoto(path, crop.photo), uploadPhoto(thumbPath(path), crop.thumb), uploadPhoto(raw, crop.raw)])
+      const { data, error } = await supabase
+        .from('card_scans')
+        .update(side === 'front' ? { front_image_path: path, front_raw_path: raw } : { back_image_path: path, back_raw_path: raw })
+        .eq('id', scan.id)
+        .select()
+        .single()
+      if (error) {
+        await removePhotos([path, raw]).catch(() => {})
+        throw error
+      }
+      // While the AI is out with this card it may still open the old ones.
+      const reading = data.status === 'processing' || data.status === 'looking_up'
+      const old = side === 'front' ? [scan.front_image_path, scan.front_raw_path] : [scan.back_image_path, scan.back_raw_path]
+      if (!reading) await removePhotos(old).catch(() => {})
+      return data
+    },
+    onSuccess: (scan) =>
+      queryClient.setQueryData<CardScan[]>(SCANS_KEY, (old) => old?.map((s) => (s.id === scan.id ? scan : s))),
   })
 }
 

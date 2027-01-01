@@ -195,6 +195,16 @@ describe('wholeSlabs', () => {
     expect(top).toBeLessThan(35)
   })
 
+  it('keeps the part of a wider holder that only the other side shows', () => {
+    const wide = (s: Spot, cut = 0): Outline => {
+      const holder = card(s, 72, 100, 400, 300).quad.map((p, i) => (i < 2 ? { x: p.x, y: p.y + cut / 300 } : p)) as Quad
+      return { quad: card(s, 50, 70, 400, 300).quad, holder, keep: holder }
+    }
+    const fixed = wholeSlabs(photo(spots.map((s) => wide(s))), photo([wide(spots[0]), wide(spots[1], 14), wide(spots[2])]))!
+    expect(fixed.back[1].keep![0].y * 300).toBeLessThan(31)
+    expect(fixed.back[0]).toEqual(wide(spots[0]))
+  })
+
   it('leaves toploaders alone', () => {
     expect(wholeSlabs(layout(GRID), layout(GRID))).toBeNull()
   })

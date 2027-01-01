@@ -20,6 +20,8 @@ type OutlineEditorProps = {
   numbers?: number[]
   /** Only one card belongs in this photo: a tap elsewhere moves the outline there. */
   single?: boolean
+  /** With `single`: every card found in the photo, so a tap picks the right one. */
+  among?: Outline[]
   onChange: (outlines: Outline[]) => void
 }
 
@@ -27,7 +29,7 @@ type OutlineEditorProps = {
  * A photo with every card found in it outlined and numbered. Tap a missed card to add it; tap an outline to
  * drag its corners or delete it.
  */
-export function OutlineEditor({ url, outlines, first = 0, numbers, single = false, onChange }: OutlineEditorProps) {
+export function OutlineEditor({ url, outlines, first = 0, numbers, single = false, among, onChange }: OutlineEditorProps) {
   const imageRef = useRef<HTMLImageElement>(null)
   const [selected, setSelected] = useState<Outline | null>(null)
   const [finding, setFinding] = useState<Point | null>(null)
@@ -44,9 +46,16 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
     if (hit) return setSelected(hit === selected ? null : hit)
     // A tap beside a selected card is most likely meant to let go of it.
     if (at >= 0 && !single) return setSelected(null)
+    const other = among?.find((o) => containsPoint(savedArea(o), p))
+    if (single && other) {
+      onChange([other])
+      return setSelected(other)
+    }
     setFinding(p)
+    // Until it's found, the card outlined before mustn't be saved for the one tapped.
+    if (single) onChange([])
     try {
-      const others = single ? [] : outlines.map(({ quad }) => quad)
+      const others = (single ? (among ?? []) : outlines).map(({ quad }) => quad)
       const added = await findAtInBackground(imagePixels(image, TAP_MAX_EDGE), p, others)
       onChange(single ? [added] : orderOutlines([...outlines, added]))
       setSelected(added)
@@ -124,7 +133,7 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
             </button>
           </>
         ) : single ? (
-          <p className="text-ink-300">{outlines.length ? 'Tap the card to adjust its corners.' : 'No card found. Tap it to outline it.'}</p>
+          <p className="text-ink-300">{finding ? 'Finding the card…' : outlines.length ? 'Tap the card to adjust its corners.' : 'No card found. Tap it to outline it.'}</p>
         ) : outlines.length ? (
           <p className="text-ink-300">
             <strong className="text-ink-50">

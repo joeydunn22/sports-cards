@@ -11,6 +11,8 @@ type CardPhotosProps = {
   back: string | null
   /** Saved cards only (scans in the inbox have none): adds an edit button to each photo. */
   cardId?: string
+  /** Cards in the inbox: where a side's photo can be replaced or added. */
+  retakeLink?: (side: string) => string
   /** Offer to photograph a missing side. Needs `cardId`. */
   addMissing?: boolean
   /** For checking a card's details: smaller on a phone, and both sides at once where there's room. */
@@ -20,7 +22,7 @@ type CardPhotosProps = {
 }
 
 /** A card's photos, one at a time: swipe (or use the arrows) for the other side, tap for full screen. */
-export function CardPhotos({ front, back, cardId, addMissing, pair = false, arrowKeys = true }: CardPhotosProps) {
+export function CardPhotos({ front, back, cardId, retakeLink, addMissing, pair = false, arrowKeys = true }: CardPhotosProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const [shown, setShown] = useState(0)
   const [open, setOpen] = useState<number | null>(null)
@@ -82,6 +84,15 @@ export function CardPhotos({ front, back, cardId, addMissing, pair = false, arro
                     <Icon name="edit" size={16} /> Photo
                   </Link>
                 )}
+                {retakeLink && (
+                  <Link
+                    to={retakeLink(side)}
+                    aria-label={`Retake ${side} photo`}
+                    className="absolute right-6 bottom-2 flex min-h-11 items-center gap-1.5 rounded-full bg-ink-950/75 px-3 text-sm font-medium text-ink-100 backdrop-blur active:bg-ink-800"
+                  >
+                    <Icon name="camera" size={16} /> Retake
+                  </Link>
+                )}
               </div>
             ))}
           </div>
@@ -99,10 +110,10 @@ export function CardPhotos({ front, back, cardId, addMissing, pair = false, arro
       {missing.length > 0 && (
         <div className="mt-3 flex justify-center gap-2 text-sm">
           {missing.map(({ side }) =>
-            addMissing && cardId ? (
+            retakeLink || (addMissing && cardId) ? (
               <Link
                 key={side}
-                to={`/cards/${cardId}/photo/${side}/new`}
+                to={retakeLink?.(side) ?? `/cards/${cardId}/photo/${side}/new`}
                 className="flex min-h-11 items-center gap-1.5 rounded-full px-4 font-medium text-ink-400 active:bg-ink-800"
               >
                 <Icon name="camera" size={16} /> Add {side} photo
