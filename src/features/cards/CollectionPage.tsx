@@ -8,6 +8,7 @@ import { VersionTag } from '../../components/VersionTag'
 import { WorkingNote } from '../../components/WorkingNote'
 import { buttonPrimary, buttonSecondary } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
+import { NO_DESCRIPTIONS, useDescriptions } from '../../hooks/useDescriptions'
 import { useSavedFilters } from '../../hooks/useSavedFilters'
 import { useSessionState } from '../../hooks/useSessionState'
 import { useStraightenPhotos } from '../../hooks/useStraightenPhotos'
@@ -24,6 +25,8 @@ import {
   type GroupBy,
 } from './collection'
 import { groupCopies } from './copies'
+import { describedSets, withoutWaiting } from './described'
+import { DescribedSetHeader, DescribedSetList } from './DescribedSets'
 import { FilterPanel } from './FilterPanel'
 import { GroupList } from './GroupList'
 import { QuickFilters } from './QuickFilters'
@@ -45,8 +48,18 @@ const VIEWS: [View, string, string][] = [
 
 export function CollectionPage() {
   const { data, isPending, error } = useCards()
-  const cards = data ?? NO_CARDS
-  const straightening = useStraightenPhotos('cards', cards)
+  const allCards = data ?? NO_CARDS
+  const { data: descriptions = NO_DESCRIPTIONS } = useDescriptions()
+  // A described set that's open: everything below works on its cards only.
+  const [openSet, setOpenSet] = useSessionState<string | null>('sports-cards:described-set', null)
+  const sets = useMemo(() => describedSets(allCards, descriptions), [allCards, descriptions])
+  const open = sets.find((s) => s.description.id === openSet)
+  const openId = open?.description.id
+  const cards = useMemo(
+    () => (openId ? allCards.filter((c) => c.description_id === openId) : allCards),
+    [allCards, openId],
+  )
+  const straightening = useStraightenPhotos('cards', allCards)
   const [filters, saveFilters] = useSessionState<CardFilters>('sports-cards:filters', emptyFilters)
   const [sorting, setSorting] = useSessionState<SortingState>('sports-cards:sorting', DEFAULT_SORTING)
   const [searchSorting, setSearchSorting] = useSessionState<SortingState>('sports-cards:search-sorting', BEST_MATCH)
@@ -60,11 +73,14 @@ export function CollectionPage() {
   const summary = useMemo(() => summarize(cards), [cards])
   const activeSorting = found ? searchSorting : sorting
   const changeSorting = found ? setSearchSorting : setSorting
+  const activeFilters = countActiveFilters(filters)
+  // Plainly browsing, a described set is one entry; a search or filter finds every card in it.
+  const plain = !open && !filters.search.trim() && activeFilters === 0
+  const listed = useMemo(() => (plain ? withoutWaiting(filtered, sets) : filtered), [plain, filtered, sets])
   // Copies of one card are a single entry with a count.
-  const entries = useMemo(() => groupCopies(filtered), [filtered])
+  const entries = useMemo(() => groupCopies(listed), [listed])
   const allEntries = useMemo(() => groupCopies(cards).length, [cards])
   const table = useCardTable(entries, activeSorting, changeSorting)
-  const activeFilters = countActiveFilters(filters)
   const currentSort = sortKey(activeSorting)
   const sortOptions = found ? [{ label: 'Best match', sorting: BEST_MATCH }, ...SORT_OPTIONS] : SORT_OPTIONS
 
@@ -92,6 +108,12 @@ export function CollectionPage() {
     )
   }
 
+  function showSet(id: string | null) {
+    setOpenSet(id)
+    setFilters({ ...emptyFilters })
+    setView('cards')
+    window.scrollTo({ top: 0 })
+  }
   // A group's row narrows the list to its cards.
   function openGroup(group: CardGroup) {
     setFilters({ ...filters, fields: { ...filters.fields, ...group.fields } })
@@ -104,7 +126,7 @@ export function CollectionPage() {
     view !== 'cards'
       ? `${groups.length.toLocaleString()} ${groups.length === 1 ? noun : `${noun}s`}`
       : filtered.length === cards.length
-        ? `${allEntries} ${allEntries === 1 ? 'entry' : 'entries'}`
+        ? `${(plain ? entries.length : allEntries).toLocaleString()} ${(plain ? entries.length : allEntries) === 1 ? 'entry' : 'entries'}`
         : `Showing ${entries.length} of ${allEntries}`
 
   const subtitle = [
@@ -120,6 +142,15 @@ export function CollectionPage() {
         <WorkingNote>
           Straightening photos: {straightening} {straightening === 1 ? 'card' : 'cards'} to go. Keep the app open.
         </WorkingNote>
+      )}
+
+      {open && (
+        <DescribedSetHeader
+          set={open}
+          onlyWaiting={filters.flags.includes('no_photo')}
+          onOnlyWaiting={(on) => setFilters({ ...filters, flags: on ? [...filters.flags, 'no_photo'] : filters.flags.filter((f) => f !== 'no_photo') })}
+          onClose={() => showSet(null)}
+        />
       )}
 
       {cards.length === 0 ? (
@@ -214,11 +245,13 @@ export function CollectionPage() {
             </label>
           </div>
 
+          {plain && view === 'cards' && <DescribedSetList sets={sets} onOpen={showSet} />}
+
           {found?.close && shownCount > 0 && (
             <p className="mb-3 text-sm text-ink-300">No exact match. Showing the closest.</p>
           )}
 
-          {shownCount === 0 ? (
+          {shownCount === 0 && plain && view === 'cards' && sets.length > 0 ? null : shownCount === 0 ? (
             <div className="px-6 py-14 text-center">
               <p className="text-ink-300">No cards match.</p>
               <button

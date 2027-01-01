@@ -15,10 +15,12 @@ import { Icon } from '../../components/Icon'
 import { ToggleChip } from '../../components/ToggleChip'
 import { buttonPrimary, buttonSecondary, panel, sectionTitle } from '../../components/ui'
 import { savedThisSession } from '../../lib/feedback'
-import type { Card } from '../../types/card'
+import type { Card, CardInput } from '../../types/card'
 import { cardFormSchema, stickyForm, toCardInput, type CardFormValues } from './cardSchema'
 import { cardTitle, setNameWarning } from './cardText'
 import { cardNumberFill, fieldName, fillFromCollection, type Spot } from './autofill'
+import { findDescribed, otherParallels } from './described'
+import { DescribedNotice } from './DescribedNotice'
 import { DuplicateNotice, DuplicatePrompt } from './DuplicateNotice'
 import { findDuplicates, type DuplicateMatch } from './duplicates'
 import { ParallelPicker } from './ParallelPicker'
@@ -75,7 +77,8 @@ type CardFormProps = {
   suggestions: Suggestions
   /** "new" shows Save & add another and the voice box; "edit" shows a single Save changes button. */
   mode: 'new' | 'edit'
-  onSubmit: (values: CardFormValues, options: { addAnother: boolean }) => Promise<void>
+  /** `fills` is the described card this one completes (with `fillsDescribed`). */
+  onSubmit: (values: CardFormValues, options: { addAnother: boolean; fills: Card | null }) => Promise<void>
   /** Extra content after the fields, e.g. the delete button on the edit page. */
   footer?: ReactNode
   /** Label for the single button in "edit" mode. */
@@ -86,6 +89,8 @@ type CardFormProps = {
   fieldNotes?: Partial<Record<keyof CardFormValues, string>>
   /** The collection, to flag cards already in it. `askOnSave` checks that an extra copy is meant. */
   duplicates?: { cards: Card[]; excludeId?: string; askOnSave: boolean }
+  /** Reviewing a scan: a card in `duplicates.cards` described without a photo is filled in rather than added again. */
+  fillsDescribed?: boolean
   /**
    * Fill blank fields from matching cards in the collection (and the set's checklist, with `setHelp`)
    * when Player, Year, Set or Card # is left.
@@ -108,6 +113,8 @@ type CardFormProps = {
   }
 }
 
+const wholeNumber = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : null)
+
 type PendingSave = { values: CardFormValues; addAnother: boolean; match: DuplicateMatch }
 
 export function CardForm({
@@ -120,6 +127,7 @@ export function CardForm({
   unnumbered = false,
   fieldNotes = {},
   duplicates,
+  fillsDescribed = false,
   autofillFrom,
   setHelp,
   knownSets,
@@ -229,7 +237,7 @@ export function CardForm({
           parallel,
           variation,
           card_number: cardNumber,
-          serial_number: /^\d+$/.test(serial.trim()) ? Number(serial.trim()) : null,
+          serial_number: wholeNumber(serial),
           is_graded: isGraded,
           cert_number: cert,
         },
@@ -237,6 +245,24 @@ export function CardForm({
         duplicates.excludeId,
       )
     : []
+  const [separate, setSeparate] = useState(false)
+  const described = fillsDescribed && duplicates ? duplicates.cards : []
+  const candidate: CardInput = {
+    player,
+    year,
+    set_name: setName,
+    insert_name: insertName,
+    parallel,
+    variation,
+    card_number: cardNumber,
+    sport,
+    serial_number: wholeNumber(serial),
+    print_run: wholeNumber(printRun),
+    is_graded: isGraded,
+    cert_number: cert,
+  }
+  const fills = findDescribed(candidate, described)
+  const otherDescribed = fills ? [] : otherParallels(candidate, described)
   const flagValues = {
     is_rookie: isRookie,
     is_first_bowman: isFirstBowman,
@@ -254,7 +280,7 @@ export function CardForm({
     setPending(null)
     setSaving(true)
     try {
-      await onSubmit(formValues, { addAnother })
+      await onSubmit(formValues, { addAnother, fills: separate ? null : findDescribed(toCardInput(formValues), described) })
       if (addAnother) {
         const title = cardTitle(toCardInput(formValues))
         const count = savedThisSession()
@@ -277,7 +303,8 @@ export function CardForm({
   const submit = (addAnother: boolean) =>
     handleSubmit(async (formValues) => {
       // Ask first when this is a plain extra copy or looks like a card entered twice.
-      const ask = duplicates?.askOnSave
+      const expected = findDescribed(toCardInput(formValues), described) != null
+      const ask = duplicates?.askOnSave && !expected
         ? findDuplicates(toCardInput(formValues), duplicates.cards, duplicates.excludeId).find(
             (m) => m.kind !== 'other-copy',
           )
@@ -663,7 +690,14 @@ export function CardForm({
         )}
       </FormSection>
 
-      <DuplicateNotice matches={matches} />
+      {(fills == null || separate) && <DuplicateNotice matches={matches.filter((m) => m.card.id !== fills?.id)} />}
+      <DescribedNotice
+        fills={fills}
+        separate={separate}
+        onSeparate={setSeparate}
+        others={otherDescribed}
+        onPick={(card) => apply({ parallel: card.parallel ?? '', print_run: card.print_run ? String(card.print_run) : '' })}
+      />
 
       <FormSection title="Attributes">
         <div className="flex flex-wrap gap-2" aria-label="Card attributes">

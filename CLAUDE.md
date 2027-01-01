@@ -47,6 +47,10 @@ src/
       savedFilters.ts  named filters (chips above the list; stored per device by hooks/useSavedFilters)
       duplicates.ts    findDuplicates(): same card already in the collection (DuplicateNotice.tsx shows it)
       copies.ts        groupCopies(): plain copies as one entry with a count; copiesOf() (CopyPicker.tsx on the card screen)
+      describeCards.ts parseDescription() -> Draft -> expandDraft(): many cards from one sentence (complete set, team set, rainbow)
+      described.ts     findDescribed(): the photoless card a scan fills in; describedSets() for the collection
+      rosters.ts       onTeam(): was a player on that team's card that year (sure, or maybe with the reason)
+      DescribePage (/cards/describe, and /cards/describe/:id to change the cards; DescribeCheck, DescribePick, DescribedSets, DescribedNotice, UndoDescribed)
       parallels.ts     matchParallel(): a set's parallel list names the parallel from the print run (and back);
                        parallelOptions(): the form's rainbow picker
       autofill.ts      free fill-in: cardNumberFill() (Card # from the checklist), fillFromCollection()
@@ -94,6 +98,7 @@ src/
     backgroundTouchUp.ts  finding and touch-up in web workers (touchUpWorker.ts running photoJobs.ts), in place if none
   hooks/           useAuth, usePasskeys (Face ID), useCards, useScans (inbox, upload, AI submit/poll), usePhotos (signed URLs, upload),
                    useSessionState, useSavedFilters, useSetParallels / useChecklist (one set at a time), useKnownSets (Sets page counts),
+                   useDescriptions (described sets, useSetLists), useTeamRoster (MLB's rosters),
                    useCardpedia (imports), usePriceHistory, useStorage (photo files, leftovers)
   dev/             demo.ts: dev-only `?demo` mode with sample cards, for checking the UI without logging in
   types/           domain types (Card, CardInput) derived from DB types
@@ -150,6 +155,7 @@ Card attributes live as columns on `cards`. Do **not** create separate set or pl
 | sold_date | date | | optional |
 | front_image_path / back_image_path | text | | photos in the `card-photos` bucket; `-flat` in the name = already straightened, `-glare` = part of the card lost under glare |
 | photos_checked_at | timestamptz | | set when the photos went through the touch-up review (or the photo editor); null = not yet |
+| description_id | uuid | | the description it was added from (`card_descriptions`: kind, title and the draft as `details`); null for every other card |
 | created_at / updated_at | timestamptz | ✓ | `updated_at` maintained by a trigger |
 
 **Sold cards:** a card counts as sold when `sold_date` or `sold_price` is set. Sold cards are hidden from the default list ("Owned" filter) and excluded from collection totals.
@@ -343,6 +349,13 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **My decision:** the collection doesn't list a card twice. It's one entry with a gold square showing how many I have (`CountBadge`, the `gold` color is only for this). The card screen shows Copy 1, Copy 2… with their photos; Edit, Value and Sell there are for the copy on screen.
   - Only plain copies are grouped (`copies.ts`). Graded, serial-numbered and sold cards always stand alone, and so do rows that differ in auto, relic or print run.
   - The Quantity field still works for cards typed in without photos.
+- **Many cards from one sentence (built 2027-01-01, my request; untested with real cards):** Add card → Add many cards (`/cards/describe`), one description per line: "2021 Topps MLB complete set", "2025 Yankees team set", "2014 Bowman Chrome Todd Frazier rainbow".
+  - **My instruction: what it understood is always checked by me.** Three steps, and nothing is saved before the last: what it understood (every part can be changed, guesses and gaps in amber), the list of cards to tick, a last look. Undo afterwards, and "Change the cards" later. Undo and unticking only ever remove cards without a photo that aren't sold.
+  - **My decisions:** a team set asks which products each time; a rainbow starts with nothing ticked; a complete or team set is one entry in the collection with its photo progress (search and filters still find every card, totals count them); a rainbow's cards are ordinary entries.
+  - **Photos pair off:** a scan fills in the described card instead of adding another ("Fills in a card you described", with "It's another copy"). This goes for any photoless card, ones typed in by hand too. "Topps" and "Topps Series 1" count as one product. Another parallel of the same card is offered, never picked silently. Money and dates already entered stay.
+  - **Limits:** complete and team sets need a Cardpedia checklist, so baseball only; without one it says so and adds nothing. Topps' boxed team sets have their own numbering and no free checklist.
+  - **Who played where** comes from MLB's public stats API, straight from the browser, because checklists hardly ever know teams. Its notice (gdx.mlb.com/components/copyright.txt) allows individual, non-commercial, non-bulk use: one team per request, never a whole league. Players who came from another club around the card's year are under "Check these". A prospect who wasn't on the big league roster isn't found.
+  - Described cards without a photo don't change the checklist or parallel lists, and deleting a saved card hands its spot back to Cardpedia (triggers in `20270101064147_described_cards.sql`).
 - **On hold (2027-01-01, my decision):** card locations (a label per scanned stack) and a binder view (a photo grid of the collection). Don't build them until I ask.
 
 ## Roadmap

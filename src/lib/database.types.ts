@@ -80,6 +80,33 @@ export type Database = {
         }
         Relationships: []
       }
+      card_descriptions: {
+        Row: {
+          created_at: string
+          details: NonNullable<Json>
+          id: string
+          kind: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          kind: string
+          title: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          kind?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       card_scans: {
         Row: {
           back_image_path: string | null
@@ -179,6 +206,7 @@ export type Database = {
           card_number: string
           cert_number: string | null
           created_at: string
+          description_id: string | null
           estimated_value: number | null
           front_image_path: string | null
           grade: string | null
@@ -214,6 +242,7 @@ export type Database = {
           card_number: string
           cert_number?: string | null
           created_at?: string
+          description_id?: string | null
           estimated_value?: number | null
           front_image_path?: string | null
           grade?: string | null
@@ -249,6 +278,7 @@ export type Database = {
           card_number?: string
           cert_number?: string | null
           created_at?: string
+          description_id?: string | null
           estimated_value?: number | null
           front_image_path?: string | null
           grade?: string | null
@@ -279,7 +309,15 @@ export type Database = {
           user_id?: string
           year?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "cards_description_id_fkey"
+            columns: ["description_id"]
+            isOneToOne: false
+            referencedRelation: "card_descriptions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       checklist_entries: {
         Row: {

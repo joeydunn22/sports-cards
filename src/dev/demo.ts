@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import type { Card, CardInput, CardScan } from '../types/card'
 import type { ChecklistEntry } from '../hooks/useChecklist'
 import type { ParallelRow } from '../hooks/useSetParallels'
+import type { Roster } from '../features/cards/rosters'
 
 /**
  * Dev-only demo mode for checking the UI without a real account: open the dev server with `?demo`
@@ -39,6 +40,7 @@ const base: Omit<Card, 'id' | 'player' | 'year' | 'set_name' | 'card_number'> = 
   front_image_path: null,
   back_image_path: null,
   photos_checked_at: null,
+  description_id: null,
   created_at: '2026-10-01T00:00:00Z',
   updated_at: '2026-10-01T00:00:00Z',
 }
@@ -229,3 +231,17 @@ export function demoPhotoUrl(back = false): string {
   samplePhotos[side] = c.toDataURL('image/jpeg', 0.9)
   return samplePhotos[side]
 }
+
+/** A card added from a description in demo mode. */
+export const demoDescribed = (input: CardInput, description_id: string): Card =>
+  ({ ...base, ...input, id: crypto.randomUUID(), description_id, created_at: new Date().toISOString() }) as Card
+
+/** A made-up roster for describing a team set in demo mode. */
+export const demoRoster = (team: string, year: number): Roster => ({
+  team,
+  year,
+  players: [
+    { name: 'Gerrit Cole', stints: [{ team, from: `${year - 3}-01-01`, to: null }] },
+    { name: 'Danny Hultzen', stints: [{ team: 'Pittsburgh Pirates', from: `${year - 2}-01-01`, to: `${year}-07-29` }, { team, from: `${year}-07-31`, to: null }] },
+  ],
+})

@@ -305,3 +305,18 @@ export function teamFixes(cards: TeamCard[]): TeamFix[] {
   }
   return [...fixes.values()].sort((a, b) => b.ids.length - a.ids.length || a.from.localeCompare(b.from))
 }
+
+/** A team named somewhere in a sentence ("2025 yankees team set"), and the words that named it. Null when none or unclear. */
+export function findTeam(text: string, card: { year?: string; sport?: string } = {}): { team: string; said: string } | null {
+  const words = text.split(/\s+/).filter(Boolean)
+  for (let size = Math.min(4, words.length); size > 0; size--) {
+    for (let start = 0; start + size <= words.length; start++) {
+      const said = words.slice(start, start + size).join(' ')
+      // Abbreviations ("SEA", "MIN") are too easily something else.
+      if (key(said).length < 4) continue
+      const team = fromTable(said, card.year ?? '', card.sport ?? '')
+      if (team) return { team, said }
+    }
+  }
+  return null
+}

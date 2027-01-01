@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
+import { panel } from '../../components/ui'
 import { NO_CARDS, useCards, useCreateCard } from '../../hooks/useCards'
 import { NO_KNOWN_SETS, useKnownSets } from '../../hooks/useKnownSets'
 import { flashSaved, recordSave } from '../../lib/feedback'
@@ -38,6 +40,13 @@ export function NewCardPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 pt-[env(safe-area-inset-top)] md:pt-4">
       <PageHeader title="Add card" backTo="/" backLabel="Collection" />
+      <Link to="/cards/describe" className={`${panel} mb-5 flex min-h-14 items-center gap-3 px-4 py-3 active:bg-ink-800`}>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-ink-50">Add many cards</span>
+          <span className="block text-[13px] text-ink-400">A complete set, a team set or a rainbow, from one sentence</span>
+        </span>
+        <Icon name="back" size={16} className="rotate-180 text-ink-600" />
+      </Link>
       <CardForm
         mode="new"
         initialValues={initialValues}

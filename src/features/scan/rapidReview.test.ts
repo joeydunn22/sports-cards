@@ -28,7 +28,7 @@ describe('quickSaveBlocker', () => {
   })
 
   it('sends a plain extra copy to the form, to confirm that there are two', () => {
-    const owned = makeCard({ player: 'Gunnar Henderson', year: '2023', set_name: 'Topps', card_number: '18' })
+    const owned = makeCard({ player: 'Gunnar Henderson', year: '2023', set_name: 'Topps', card_number: '18', front_image_path: 'f' })
     expect(quickSaveBlocker(values, [owned])).toBe('Already in your collection')
   })
 
@@ -49,7 +49,7 @@ const read: Extraction = {
   uncertain_fields: [],
 }
 const scan = (extraction: Partial<Extraction> = {}, id = 's1') =>
-  ({ id, status: 'ready', extraction: { ...read, ...extraction } }) as unknown as CardScan
+  ({ id, status: 'ready', front_image_path: `${id}-front`, extraction: { ...read, ...extraction } }) as unknown as CardScan
 
 describe('isClean', () => {
   it('takes a card without a single flag', () => {
@@ -89,7 +89,26 @@ describe('sheetItems', () => {
   })
 
   it('leaves out a card already in the collection', () => {
-    const owned = makeCard({ player: 'Gunnar Henderson', year: '2023', set_name: 'Topps', card_number: '18' })
+    const owned = makeCard({ player: 'Gunnar Henderson', year: '2023', set_name: 'Topps', card_number: '18', front_image_path: 'f' })
     expect(sheetItems([scan()], [owned], valuesOf)).toEqual([])
+  })
+})
+
+describe('cards described before they were photographed', () => {
+  const described = (more = {}) => makeCard({ player: 'Gunnar Henderson', year: '2023', set_name: 'Topps', card_number: '18', ...more })
+
+  it('doesn’t count them as already in the collection', () => {
+    expect(quickSaveBlocker(values, [described()])).toBeNull()
+  })
+
+  it('fills in each one once: a second copy on the sheet waits for the deck', () => {
+    const card = described()
+    const items = sheetItems([scan({}, 'a'), scan({}, 'b')], [card], () => values)
+    expect(items.map((i) => [i.scan.id, i.fills?.id])).toEqual([['a', card.id]])
+  })
+
+  it('fills in as many copies as were described', () => {
+    const items = sheetItems([scan({}, 'a'), scan({}, 'b'), scan({}, 'c')], [described(), described()], () => values)
+    expect(items.map((i) => i.scan.id)).toEqual(['a', 'b'])
   })
 })

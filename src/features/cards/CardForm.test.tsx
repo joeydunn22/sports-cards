@@ -38,7 +38,7 @@ describe('CardForm', () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ player: 'Shohei Ohtani', is_rookie: true })
-    expect(onSubmit.mock.calls[0][1]).toEqual({ addAnother: true })
+    expect(onSubmit.mock.calls[0][1]).toMatchObject({ addAnother: true })
 
     expect(await screen.findByRole('status')).toHaveTextContent('Saved: 2023 Topps Finest Red Refractor Shohei Ohtani #12 RC')
     expect(input(/^Player/).value).toBe('')
@@ -93,7 +93,7 @@ describe('CardForm', () => {
     expect(onSubmit).not.toHaveBeenCalled()
     await user.click(await screen.findByRole('button', { name: 'Save as another copy' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    expect(onSubmit.mock.calls[0][1]).toEqual({ addAnother: true })
+    expect(onSubmit.mock.calls[0][1]).toMatchObject({ addAnother: true })
     expect(await screen.findByText(/^Saved: /)).toBeInTheDocument()
   })
 

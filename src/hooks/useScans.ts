@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { demoCard, demoScans, IS_DEMO } from '../dev/demo'
 import { readingRow } from '../features/scan/accuracy'
 import { asExtraction } from '../features/scan/extraction'
+import { fillIn } from '../features/cards/described'
 import { isWholePhoto, photoPath, photosDone, rawPhotoPath, thumbPath, UPRIGHT_SINCE, type CardCrop, type EncodedImage, type Side } from '../lib/photos'
 import { supabase } from '../lib/supabase'
 import type { Json } from '../lib/database.types'
@@ -234,26 +235,67 @@ function scanPhotos({ front_image_path, back_image_path, created_at }: CardScan)
   return { front_image_path, back_image_path, photos_checked_at }
 }
 
-/** Turns a reviewed scan into a card. The photos stay where they are and now belong to the card. */
+/**
+ * Completes a card described earlier with the scan's photos and reviewed details. Null when it's no longer
+ * waiting (filled in from another device, say): the scan is then saved as a card of its own.
+ */
+async function fillDescribed(card: Card, scan: CardScan, input: CardInput): Promise<Card | null> {
+  const filled = { ...fillIn(card, input), ...scanPhotos(scan) }
+  const still = (change: CardInput | { quantity: number }) =>
+    supabase
+      .from('cards')
+      .update(change)
+      .eq('id', card.id)
+      .eq('quantity', card.quantity)
+      .is('front_image_path', null)
+      .is('back_image_path', null)
+      .select()
+      .maybeSingle()
+  if (card.quantity === 1) {
+    const { data, error } = await still(filled)
+    if (error) throw error
+    return data
+  }
+  // One of several copies: it gets a row of its own, and the rest keep waiting.
+  const added = await supabase.from('cards').insert({ ...filled, quantity: 1, description_id: card.description_id }).select().single()
+  if (added.error) throw added.error
+  const { data, error } = await still({ quantity: card.quantity - 1 })
+  if (error || !data) {
+    await supabase.from('cards').delete().eq('id', added.data.id)
+    if (error) throw error
+    return null
+  }
+  return added.data
+}
+
+/** Turns a reviewed scan into a card, or completes the described card it `fills`. The photos stay where they are and now belong to the card. */
 export function useConfirmScan() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ scan, input }: { scan: CardScan; input: CardInput }) => {
+    mutationFn: async ({ scan, input, fills }: { scan: CardScan; input: CardInput; fills?: Card | null }) => {
       // Demo mode: the card joins the list for this visit only.
-      if (IS_DEMO) return demoCard(input, scan)
-      const { data: card, error } = await supabase
-        .from('cards')
-        .insert({ ...input, ...scanPhotos(scan) })
-        .select()
-        .single()
-      if (error) throw error
+      if (IS_DEMO) {
+        return fills ? { ...demoCard(fillIn(fills, input), scan), id: fills.id, description_id: fills.description_id } : demoCard(input, scan)
+      }
+      let card = fills ? await fillDescribed(fills, scan, input) : null
+      if (!card) {
+        const { data, error } = await supabase
+          .from('cards')
+          .insert({ ...input, ...scanPhotos(scan) })
+          .select()
+          .single()
+        if (error) throw error
+        card = data
+      }
       const { error: deleteError } = await supabase.from('card_scans').delete().eq('id', scan.id)
       if (deleteError) throw deleteError
       void closeScan(scan, input, card.id).then(() => queryClient.invalidateQueries({ queryKey: SCAN_ACCURACY_KEY }))
       return card
     },
-    onSuccess: (card, { scan }) => {
-      queryClient.setQueryData<Card[]>(CARDS_KEY, (old) => (old ? [card, ...old] : old))
+    onSuccess: (card, { scan, fills }) => {
+      queryClient.setQueryData<Card[]>(CARDS_KEY, (old) => old && [card, ...old.filter((c) => c.id !== card.id)])
+      // One of several described copies was split off: load the count that's left.
+      if (fills && fills.id !== card.id) void queryClient.invalidateQueries({ queryKey: CARDS_KEY })
       queryClient.setQueryData<CardScan[]>(SCANS_KEY, (old) => old?.filter((s) => s.id !== scan.id))
     },
   })

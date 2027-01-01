@@ -16,6 +16,7 @@ export const FLAG_FILTERS = {
   variation: 'Variation / SP',
   numbered: 'Numbered',
   glare: 'Needs better photo',
+  no_photo: 'No photo yet',
 } as const
 export type FlagFilter = keyof typeof FLAG_FILTERS
 
@@ -41,6 +42,7 @@ function hasFlag(card: Card, flag: FlagFilter): boolean {
   if (flag === 'variation') return Boolean(card.variation)
   if (flag === 'numbered') return card.print_run != null
   if (flag === 'glare') return [card.front_image_path, card.back_image_path].some((path) => path && isGlarePhoto(path))
+  if (flag === 'no_photo') return !card.front_image_path && !card.back_image_path
   return card[flag]
 }
 

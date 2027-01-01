@@ -57,7 +57,7 @@ export function ReviewSheetPage() {
     async function work() {
       for (let item = queue.shift(); item; item = queue.shift()) {
         try {
-          await confirmScan.mutateAsync({ scan: item.scan, input: toCardInput(item.values) })
+          await confirmScan.mutateAsync({ scan: item.scan, input: toCardInput(item.values), fills: item.fills })
           recordSave()
         } catch (err) {
           failed.push(`${item.values.player} (${err instanceof Error ? err.message : 'unknown error'})`)
@@ -110,12 +110,13 @@ export function ReviewSheetPage() {
             The AI had no doubts about these. Compare each with its photo, and untick any that look wrong.
           </p>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {sheet.map(({ scan, values }) => (
+            {sheet.map(({ scan, values, fills }) => (
               <li key={scan.id}>
                 <SheetCard
                   id={scan.id}
                   photo={scan.front_image_path}
                   values={values}
+                  fills={fills != null}
                   ticked={!unticked.includes(scan.id)}
                   disabled={progress != null}
                   onToggle={() => toggle(scan.id)}
@@ -146,13 +147,15 @@ type SheetCardProps = {
   id: string
   photo: string
   values: CardFormValues
+  /** Completes a card described earlier. */
+  fills: boolean
   ticked: boolean
   disabled: boolean
   onToggle: () => void
 }
 
 /** One card: its photo and everything it will be saved with. The photo opens the full form, the tick leaves it out. */
-function SheetCard({ id, photo, values: v, ticked, disabled, onToggle }: SheetCardProps) {
+function SheetCard({ id, photo, values: v, fills, ticked, disabled, onToggle }: SheetCardProps) {
   const serial = formatSerial(v.serial_number ? Number(v.serial_number) : null, v.print_run ? Number(v.print_run) : null)
   const flags = [
     v.is_rookie && 'RC',
@@ -193,6 +196,7 @@ function SheetCard({ id, photo, values: v, ticked, disabled, onToggle }: SheetCa
           {[v.parallel || 'Base', serial].filter(Boolean).join(' ')}
         </p>
         {v.variation && <p className="font-medium text-accent-300">{v.variation}</p>}
+        {fills && <p className="text-accent-400">Fills in a card you described</p>}
         <p className="text-ink-500">{[...flags, v.team || v.sport].filter(Boolean).join(' · ')}</p>
       </div>
     </div>

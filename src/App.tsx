@@ -5,6 +5,7 @@ import { AuthProvider } from './features/auth/AuthProvider'
 import { RequireAuth } from './features/auth/RequireAuth'
 import { CardDetailPage } from './features/cards/CardDetailPage'
 import { CollectionPage } from './features/cards/CollectionPage'
+import { DescribePage } from './features/cards/DescribePage'
 import { EditCardPage } from './features/cards/EditCardPage'
 import { NewCardPage } from './features/cards/NewCardPage'
 import { NewPhotoPage } from './features/cards/NewPhotoPage'
@@ -36,6 +37,8 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="/" element={<CollectionPage />} />
                 <Route path="/cards/new" element={<NewCardPage />} />
+                <Route path="/cards/describe" element={<DescribePage />} />
+                <Route path="/cards/describe/:id" element={<DescribePage />} />
                 <Route path="/cards/:id" element={<CardDetailPage />} />
                 <Route path="/cards/:id/edit" element={<EditCardPage />} />
                 <Route path="/cards/:id/photo/:side" element={<PhotoEditorPage />} />

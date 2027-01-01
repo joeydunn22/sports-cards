@@ -14,7 +14,7 @@ import {
   useScans,
 } from '../../hooks/useScans'
 import { flashSaved, recordSave } from '../../lib/feedback'
-import type { CardScan } from '../../types/card'
+import type { Card, CardScan } from '../../types/card'
 import { CardForm } from '../cards/CardForm'
 import { CardPhotos } from '../cards/CardPhotos'
 import { toCardInput, type CardFormValues } from '../cards/cardSchema'
@@ -103,9 +103,9 @@ export function ReviewScanPage() {
     if (ok) lookup.mutate([scan!.id])
   }
 
-  async function handleSubmit(values: CardFormValues) {
+  async function handleSubmit(values: CardFormValues, { fills }: { fills: Card | null }) {
     const input = toCardInput(values)
-    await confirmScan.mutateAsync({ scan: scan!, input })
+    await confirmScan.mutateAsync({ scan: scan!, input, fills })
     recordSave()
     flashSaved()
     rememberScanValues(values)
@@ -158,6 +158,7 @@ export function ReviewScanPage() {
         initialValues={initialValues}
         suggestions={suggestions}
         duplicates={{ cards, askOnSave: true }}
+        fillsDescribed
         setHelp={setHelp}
         lookUpParallels={parallelLookup}
         onSubmit={handleSubmit}

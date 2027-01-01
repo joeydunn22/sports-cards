@@ -168,6 +168,15 @@ function Details({ card, copies, openValue }: { card: Card; copies: number; open
         <h2 className={`${sectionTitle} mb-3`}>Card</h2>
         <FieldList rows={identity} />
       </section>
+      {card.description_id && (
+        <Link to={`/cards/describe/${card.description_id}`} className={`${panel} flex min-h-14 items-center gap-3 px-4 py-3 active:bg-ink-800`}>
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Added from a description</span>
+            <span className="block text-[13px] text-ink-400">Change its cards, or undo it</span>
+          </span>
+          <Icon name="back" size={16} className="rotate-180 text-ink-600" />
+        </Link>
+      )}
       <ValuePanel card={card} open={openValue} />
       {!isSold(card) && <SellPanel card={card} others={copies - card.quantity} />}
     </div>

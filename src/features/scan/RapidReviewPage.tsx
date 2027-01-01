@@ -10,6 +10,8 @@ import { flashSaved, recordSave, savedThisSession } from '../../lib/feedback'
 import type { CardScan } from '../../types/card'
 import { CardPhotos } from '../cards/CardPhotos'
 import { toCardInput, type CardFormValues } from '../cards/cardSchema'
+import { findDescribed, otherParallels } from '../cards/described'
+import { DescribedNotice } from '../cards/DescribedNotice'
 import { buildSuggestions, rememberSport } from '../cards/suggestions'
 import { DeckReadout } from './DeckReadout'
 import { inboxSection, sortForReview } from './extraction'
@@ -50,7 +52,13 @@ export function RapidReviewPage() {
     () => (scan ? { ...reviewValues(scan, suggestions.team), ...answered } : null),
     [scan, suggestions.team, answered],
   )
-  const blocker = values ? quickSaveBlocker(values, cards) : null
+  // A card described earlier that this one completes, unless I say it's another copy.
+  const [separate, setSeparate] = useSessionState<string[]>('sports-cards:deck-separate', [])
+  const another = scan ? separate.includes(scan.id) : false
+  const input = values && toCardInput(values)
+  const fills = input && findDescribed(input, cards)
+  const others = input && !fills ? otherParallels(input, cards) : []
+  const blocker = values ? quickSaveBlocker(values, cards, another && fills != null) : null
 
   function save(scan: CardScan, values: CardFormValues) {
     setError(null)
@@ -60,7 +68,7 @@ export function RapidReviewPage() {
     setSavedCount(recordSave())
     flashSaved()
     confirmScan.mutate(
-      { scan, input: toCardInput(values) },
+      { scan, input: toCardInput(values), fills: separate.includes(scan.id) ? null : findDescribed(toCardInput(values), cards) },
       {
         onError: (err) => {
           setError(`Couldn’t save ${values.player || 'a card'}: ${err.message}. It’s back in the deck.`)
@@ -126,6 +134,20 @@ export function RapidReviewPage() {
               onAnswer={(change) => setEdits((all) => ({ ...all, [scan.id]: { ...all[scan.id], ...change } }))}
             />
           </SwipeCard>
+          <div className="mt-3">
+            <DescribedNotice
+              fills={fills}
+              separate={another}
+              onSeparate={(on) => setSeparate((ids) => (on ? [...ids, scan.id] : ids.filter((id) => id !== scan.id)))}
+              others={others}
+              onPick={(card) =>
+                setEdits((all) => ({
+                  ...all,
+                  [scan.id]: { ...all[scan.id], parallel: card.parallel ?? '', print_run: card.print_run ? String(card.print_run) : '' },
+                }))
+              }
+            />
+          </div>
 
           <div className="fixed inset-x-0 bottom-0 z-10 border-t border-white/[0.05] bg-ink-950/85 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
             <div className="mx-auto flex max-w-xl flex-col gap-2">
