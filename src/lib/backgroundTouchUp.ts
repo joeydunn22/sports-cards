@@ -3,6 +3,7 @@ import type { Pixels } from './cardDetect'
 import type { Outline } from './cardFinder'
 import type { Point, Quad } from './photoEdit'
 import { runJob, type JobResult, type PhotoJob } from './photoJobs'
+import type { Flaw } from './sharpness'
 
 /**
  * Finding cards and the automatic touch-up in web workers: each takes a second or more on a phone, which would
@@ -68,6 +69,9 @@ export const touchUpInBackground = (pixels: Pixels, options: TouchUpOptions) =>
 
 /** `findCardOutlines` without blocking the screen. */
 export const findInBackground = (pixels: Pixels) => runInBackground({ kind: 'find', pixels }) as Promise<Outline[]>
+
+/** `findFlaw` without blocking the screen. */
+export const findFlawInBackground = (pixels: Pixels) => runInBackground({ kind: 'flaw', pixels }) as Promise<Flaw | null>
 
 /** `findCardAt` without blocking the screen. */
 export const findAtInBackground = (pixels: Pixels, tap: Point, others: Quad[]) =>

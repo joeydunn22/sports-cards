@@ -4,6 +4,7 @@ import { buttonSecondary, panel } from '../../components/ui'
 import type { Outline } from '../../lib/cardFinder'
 import type { BulkPhoto, Sheet } from './bulkPhotos'
 import { cardSpots, swap } from './captureState'
+import { flawText } from './flaws'
 import { OutlineEditor } from './OutlineEditor'
 import { PairGrid } from './PairGrid'
 import { matchBacks } from './photoMatch'
@@ -36,6 +37,13 @@ export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOut
   const [selected, setSelected] = useState<number | null>(null)
   const open = opened && !locked
   const cards = front.outlines.length
+  const backNumber = backNumbers(order, first)
+  const flaws = [
+    flawText(front.outlines.map((o, i) => ({ flaw: o.flaw, number: first + i + 1 })), 'front'),
+    back && flawText(back.outlines.map((o, i) => ({ flaw: o.flaw, number: (!issue && backNumber[i]) || first + i + 1 })), 'back'),
+  ]
+    .filter(Boolean)
+    .join(' ')
   const filledIn = (front.filledIn ?? 0) + (back?.filledIn ?? 0)
 
   function tapBack(index: number) {
@@ -84,6 +92,7 @@ export function BulkSheet({ sheet, first, order, otherOrder, locked, done, onOut
         )}
         <span className="text-xs text-ink-500">{explain(sheet)}</span>
         {issue && <span className="text-sm text-amber-200">{issue}</span>}
+        {flaws && !open && !locked && <span className="text-sm text-amber-200">{flaws} Take it again if you still can.</span>}
         {!issue && filledIn > 0 && !done && (
           <span className="text-sm text-ink-400">
             {filledIn === 1 ? 'One card was' : `${filledIn} cards were`} hard to see and outlined with the help of the

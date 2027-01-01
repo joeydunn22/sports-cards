@@ -1,3 +1,4 @@
+import type { Flaw } from './sharpness'
 import { backgroundMap, CELL, type CellMap } from './background'
 import { dilate, readingOrder, type Box, type Pixels } from './cardDetect'
 import { CARD_RATIO, edgeMap, meet, polygonArea, shapeRatio, sideCoverage, type Edges, type Line } from './cardEdges'
@@ -80,9 +81,9 @@ const MIN_STEP = 0.8
  * One card in a photo. `quad` is the card as well as it can be told: its own edges, or a slab whole with its label,
  * or the holder when the card's edges aren't clear. `holder` is everything it sits in. `keep` is what gets saved
  * and what the AI reads: all of that with room to spare, since a frame printed on a card can pass for its edge.
- * Without it (corners set by hand) `quad` is saved as it is.
+ * Without it (corners set by hand) `quad` is saved as it is. `flaw`: the photo of it is worth taking again.
  */
-export type Outline = { quad: Quad; holder: Quad; keep?: Quad }
+export type Outline = { quad: Quad; holder: Quad; keep?: Quad; flaw?: Flaw }
 
 /** Room left round everything found, as a share of its long side: edges come out this far off now and then. */
 const KEEP_MARGIN = 0.03

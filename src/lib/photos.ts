@@ -1,4 +1,5 @@
-import { findInBackground, touchUpInBackground } from './backgroundTouchUp'
+import { findFlawInBackground, findInBackground, touchUpInBackground } from './backgroundTouchUp'
+import { FLAW_MAX_EDGE } from './sharpness'
 import { padBox, type Box, type Pixels } from './cardDetect'
 import { FIND_MAX, quadBox, savedArea, type Outline } from './cardFinder'
 import { insetQuad, type Point, type Quad } from './photoEdit'
@@ -126,6 +127,19 @@ function canvas(width: number, height: number) {
 /** Finds the cards in a photo, in reading order. */
 export function findCards(img: HTMLImageElement): Promise<Outline[]> {
   return findInBackground(imagePixels(img, FIND_MAX))
+}
+
+/** Marks the cards whose photo is too blurry or glared to read, looking at each one close up. */
+export async function markFlaws(img: HTMLImageElement, outlines: Outline[]): Promise<Outline[]> {
+  const marked: Outline[] = []
+  for (const outline of outlines) {
+    const card = cut(img, quadBox(outline.quad), FLAW_MAX_EDGE)
+    const pixels = canvasPixels(card)
+    releaseCanvas(card)
+    const flaw = await findFlawInBackground(pixels)
+    marked.push(flaw ? { ...outline, flaw } : outline)
+  }
+  return marked
 }
 
 export type EncodedImage = { blob: Blob; ext: 'webp' | 'jpg' }

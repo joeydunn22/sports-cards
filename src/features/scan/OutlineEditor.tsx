@@ -6,6 +6,7 @@ import { containsPoint, orderOutlines, savedArea, type Outline } from '../../lib
 import type { Point, Quad } from '../../lib/photoEdit'
 import { imagePixels } from '../../lib/photos'
 import { CornerHandles } from '../cards/CornerHandles'
+import { flawText } from './flaws'
 
 /** Enough detail to find the card under a tap. */
 const TAP_MAX_EDGE = 1000
@@ -31,6 +32,7 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
   const [selected, setSelected] = useState<Outline | null>(null)
   const [finding, setFinding] = useState<Point | null>(null)
   const numberOf = (i: number) => numbers?.[i] ?? first + i + 1
+  const flaws = flawText(outlines.map((o, i) => ({ flaw: o.flaw, number: numberOf(i) })))
   const at = selected ? outlines.indexOf(selected) : -1
 
   async function tap(e: MouseEvent) {
@@ -55,7 +57,7 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
 
   function drag(quad: Quad) {
     // Corners set by hand are the whole truth: the AI's copy is cut round them too.
-    const moved = { quad, holder: quad }
+    const moved = { quad, holder: quad, flaw: outlines[at].flaw }
     onChange(outlines.map((o, i) => (i === at ? moved : o)))
     setSelected(moved)
   }
@@ -81,10 +83,10 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
             />
           ))}
         </svg>
-        {outlines.map(({ quad }, i) => (
+        {outlines.map(({ quad, flaw }, i) => (
           <span
             key={i}
-            className="pointer-events-none absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-accent-500 text-xs font-bold text-ink-950"
+            className={`pointer-events-none absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-xs font-bold text-ink-950 ${flaw ? 'bg-amber-300' : 'bg-accent-500'}`}
             style={{ left: `${middle(quad).x * 100}%`, top: `${middle(quad).y * 100}%` }}
           >
             {numberOf(i)}
@@ -105,6 +107,11 @@ export function OutlineEditor({ url, outlines, first = 0, numbers, single = fals
           />
         )}
       </div>
+      {flaws && !single && (
+        <p className="px-3 pt-3 text-sm text-amber-200">
+          {flaws} Take this photo again while the cards are out, or carry on as it is.
+        </p>
+      )}
       <div className="flex min-h-17 items-center gap-2 p-3 text-sm">
         {at >= 0 ? (
           <>

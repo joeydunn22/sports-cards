@@ -9,6 +9,7 @@ self.onmessage = ({ data: { id, job } }: MessageEvent<WorkerRequest>) => {
   } catch (e) {
     reply = { id, error: e instanceof Error ? e.message : String(e) }
   }
-  const pixels = 'result' in reply && 'pixels' in reply.result ? [reply.result.pixels.data.buffer] : []
+  const result = 'result' in reply ? reply.result : null
+  const pixels = result && typeof result === 'object' && 'pixels' in result ? [result.pixels.data.buffer] : []
   self.postMessage(reply, { transfer: pixels })
 }

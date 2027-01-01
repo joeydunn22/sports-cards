@@ -1,4 +1,4 @@
-import { findCards, imagePixels, loadImage, releaseImage, shrinkPhoto } from '../../lib/photos'
+import { findCards, imagePixels, loadImage, markFlaws, releaseImage, shrinkPhoto } from '../../lib/photos'
 import type { PhotoFacts } from '../../lib/photoTime'
 import type { BulkPhoto } from './bulkPhotos'
 import { photoLook } from './photoMatch'
@@ -15,7 +15,7 @@ export type Picked = PhotoFacts & { file: File; name: string }
 export async function openPhoto({ file, name, takenAt, turned }: Picked, makeUrl: (blob: Blob) => string): Promise<BulkPhoto> {
   const img = await loadImage(file)
   try {
-    const outlines = await findCards(img)
+    const outlines = await markFlaws(img, await findCards(img))
     const look = photoLook(imagePixels(img, LOOK_FROM), outlines)
     const preview = await shrinkPhoto(img, PREVIEW_MAX_EDGE)
     const thumb = await shrinkPhoto(img, THUMB_MAX_EDGE)
