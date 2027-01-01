@@ -17,7 +17,7 @@ const base = {
 describe('findDuplicates', () => {
   it('matches regardless of case, spacing and punctuation', () => {
     const card = makeCard({ ...base, player: 'ken griffey jr', set_name: 'upper  deck', card_number: '#1' })
-    expect(findDuplicates(base, [card])).toEqual([{ card, kind: 'mergeable' }])
+    expect(findDuplicates(base, [card])).toEqual([{ card, kind: 'plain-copy' }])
   })
 
   it('treats a different parallel, insert or number as a different card', () => {

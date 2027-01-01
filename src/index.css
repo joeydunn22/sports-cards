@@ -2,8 +2,8 @@
 
 /*
  * The app's palette. `ink` is a warm near-black neutral (backgrounds, text, hairlines); `accent` is an
- * electric lime for buttons, the active tab and highlights. Team colours (teamColors.ts) are the only
- * other colour, so keep everything else monochrome.
+ * electric lime for buttons, the active tab and highlights. Team colours (teamColors.ts) and the
+ * gold copy count are the only other colours, so keep everything else monochrome.
  */
 @theme {
   --font-sans:
@@ -21,6 +21,9 @@
   --color-ink-800: #242423;
   --color-ink-900: #161617;
   --color-ink-950: #0b0b0c;
+
+  /* Only for the square that counts copies of a card (CountBadge). */
+  --color-gold: #f2c14e;
 
   --color-accent-50: #f8fde8;
   --color-accent-100: #eefac4;

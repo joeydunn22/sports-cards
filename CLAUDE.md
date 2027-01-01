@@ -35,7 +35,7 @@ A private, mobile-first progressive web app (PWA) for cataloging my sports card 
 ```
 src/
   components/      shared UI: Field, ToggleChip, Icon (inline SVG set), PageHeader, ui.ts (button/panel classes),
-                   Layout (bottom tabs on phone, top nav on desktop; hidden on task pages), SavedFlash (check on save),
+                   CountBadge (gold square with the number of copies), Layout (bottom tabs on phone, top nav on desktop; hidden on task pages), SavedFlash (check on save),
                    ZoomImage (pinch / double-tap zoom), Lightbox (full screen, swipe front/back), SidePicker (Front | Back, arrows), WholePhoto (shows a photo only once it has fully loaded)
   features/
     auth/          AuthProvider, RequireAuth, LoginPage (email + password)
@@ -46,6 +46,7 @@ src/
       cardSearch.ts    searchCards(): forgiving search (accents, punctuation, typos) with a closeness score per card
       savedFilters.ts  named filters (chips above the list; stored per device by hooks/useSavedFilters)
       duplicates.ts    findDuplicates(): same card already in the collection (DuplicateNotice.tsx shows it)
+      copies.ts        groupCopies(): plain copies as one entry with a count; copiesOf() (CopyPicker.tsx on the card screen)
       parallels.ts     matchParallel(): a set's parallel list names the parallel from the print run (and back);
                        parallelOptions(): the form's rainbow picker
       autofill.ts      free fill-in: cardNumberFill() (Card # from the checklist), fillFromCollection()
@@ -136,7 +137,7 @@ Card attributes live as columns on `cards`. Do **not** create separate set or pl
 | is_relic | boolean | ✓ | default false; any memorabilia (jersey, patch, bat, ball). Patch was merged into it on 2026-10-25 at my request |
 | serial_number | int | | the "23" in 23/99 |
 | print_run | int | | the "99" in 23/99; a 1/1 is serial 1, print_run 1 |
-| quantity | int | ✓ | default 1 |
+| quantity | int | ✓ | default 1; a second copy is normally a row of its own, with its own photos |
 | is_graded | boolean | ✓ | default false |
 | grade_company | text | | PSA, BGS, SGC, CGC… free text with suggestions |
 | grade | text | | text so it can hold "10", "9.5" or "Authentic" |
@@ -191,7 +192,7 @@ Free Supabase projects pause after about 7 days of inactivity. `keepalive.yml` p
 The app is online-only by design. The PWA caches the app shell for fast loading and home-screen install, but all reads and writes go straight to Supabase. Don't build offline sync.
 
 ## UX conventions
-- **Look & feel (2026-10-26, my choice: modern and minimalist):** deep dark with an electric lime accent. Colours come only from the `ink` (warm near-black neutrals) and `accent` (lime) scales in `index.css`; don't use Tailwind's `slate`/`sky`/`emerald`. Success states use the accent; red and amber stay for errors and warnings. Surfaces are filled with hairlines, not bordered boxes; buttons are pills; the phone tab bar floats (Collection · Scan · Add · More). Team colours (`teamColors()`, MLB only for now) are the only other colour: a thin edge on list rows and a wash behind the card screen.
+- **Look & feel (2026-10-26, my choice: modern and minimalist):** deep dark with an electric lime accent. Colours come only from the `ink` (warm near-black neutrals) and `accent` (lime) scales in `index.css`; don't use Tailwind's `slate`/`sky`/`emerald`. Success states use the accent; red and amber stay for errors and warnings. Surfaces are filled with hairlines, not bordered boxes; buttons are pills; the phone tab bar floats (Collection · Scan · Add · More). Team colours (`teamColors()`, MLB only for now) are the only other colour besides the gold copy count: a thin edge on list rows and a wash behind the card screen.
 - **Mobile-first.** Design at 375px width first. Tap targets are at least 44px.
 - **Quick-add flow:** "Save & add another" keeps year, set, insert and sport filled in, because cards are usually entered in batches from one set. The cursor returns to the player field.
 - Booleans (RC, 1st Bowman, Auto, Relic, Graded) are one-tap toggle chips, not checkboxes buried in the form.
@@ -244,7 +245,7 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - **Card screen:** tapping a card opens a view-first page (big front/back photos to swipe, full-screen pinch zoom, every filled field, Value collapsed); Edit is a button (form at `/cards/:id/edit`). Previous/next arrows follow the list's current filter and sort.
   - **Collection:** Cards · Sets · Players · Teams views (tap a group to see its cards), one-tap chips (Rookies, 1st Bowmans, Autos, Relics, Numbered, Graded), and saved filters (name them in the filter panel; they're kept on that device).
   - Not picked this round: undo instead of confirm dialogs, a box/location field (cards aren't organised yet), set completion progress, bulk edit.
-- **Duplicate detection (built 2026-10-04):** `duplicates.ts`. The form flags a card already in the collection; on save, a plain extra copy offers "Add to it" (quantity) and a same serial/cert asks before saving twice. Graded and numbered copies stay separate rows.
+- **Duplicate detection (built 2026-10-04):** `duplicates.ts`. The form flags a card already in the collection; on save, a plain extra copy or a same serial/cert asks before saving (a plain copy used to be added to the quantity; see "Every copy keeps its own photos"). Graded and numbered copies stay separate rows.
 - **Face ID sign-in (built 2026-10-04):** Supabase Auth passkeys (`usePasskeys.ts`); set up from More, used from the login screen. Passkeys are enabled in the dashboard (RP ID `joeydunn22.github.io`, confirmed 2026-10-05). Ask whether setting it up on my iPhone worked.
 - **AI spending (built 2026-10-05):** every AI action goes through `useAiApproval` (cost estimate dialog; "Ask before AI runs" can be turned off on More, but a run that could exceed the credit left always asks). The function logs each call's actual cost to `ai_usage`; More shows credit left = the balance I enter from the Console minus logged spend (Anthropic has no balance API, and its cost Admin API isn't open to individual accounts). Settings live in `app_settings` (also `auto_lookup`: automatic checklist searches after reading). Estimates in `costEstimate.ts` start from typical figures and switch to my own averages after 5 runs.
 - **Card database / checklist cache (built 2026-10-05, my choice over imported checklists or a paid API):** `checklist_entries`, one row per checklist spot (year + set + insert + card #). A trigger on `cards` keeps it in step with saved cards (trusted, source `collection`); checklist searches that settle a card's identity add `search` rows, never overriding a saved card. Before any checklist web search, the function tries `cache.ts`: if the cache answers every doubt, the card is settled free; otherwise the matching entry goes into the search prompt as a hint. Add card's free fill-in uses it too. More shows its size.
@@ -336,6 +337,10 @@ The app is online-only by design. The PWA caches the app shell for fast loading 
   - It runs as me, so it ends with my sign-in, after about an hour; the app still polls while open and carries on from there. No service key. Supabase allows a function 30 calls to itself a minute, and 150 seconds a call.
   - The app and the background check can't collect the same batch twice: the first to mark it does (`claimBatch()`, kept in `card_scans.error` while a card is out).
 - **Sell helper (built 2027-01-01, my pick; untested on my phone):** the Sell section on the card screen (`features/sell/`): an eBay title of at most 80 characters (`ebayTitle()`) and a description to copy, the photos as JPEGs for the share sheet, sold prices, and Mark sold. Selling one of several copies splits it into a row of its own without photos: two rows must never share photo files, since deleting one deletes them.
+- **Every copy keeps its own photos (built 2027-01-01, my request; untested on my phone):** each physical copy is its own `cards` row, so each can go on eBay with its own pictures. Saving a second copy never drops its photos or raises a quantity.
+  - **My decision:** the collection doesn't list a card twice. It's one entry with a gold square showing how many I have (`CountBadge`, the `gold` color is only for this). The card screen shows Copy 1, Copy 2… with their photos; Edit, Value and Sell there are for the copy on screen.
+  - Only plain copies are grouped (`copies.ts`). Graded, serial-numbered and sold cards always stand alone, and so do rows that differ in auto, relic or print run.
+  - The Quantity field still works for cards typed in without photos.
 - **On hold (2027-01-01, my decision):** card locations (a label per scanned stack) and a binder view (a photo grid of the collection). Don't build them until I ask.
 
 ## Roadmap

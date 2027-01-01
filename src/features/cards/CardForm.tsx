@@ -75,8 +75,7 @@ type CardFormProps = {
   suggestions: Suggestions
   /** "new" shows Save & add another and the voice box; "edit" shows a single Save changes button. */
   mode: 'new' | 'edit'
-  /** `mergeInto` is set when the collector chose to add this copy to an existing card's quantity. */
-  onSubmit: (values: CardFormValues, options: { addAnother: boolean; mergeInto?: Card }) => Promise<void>
+  onSubmit: (values: CardFormValues, options: { addAnother: boolean }) => Promise<void>
   /** Extra content after the fields, e.g. the delete button on the edit page. */
   footer?: ReactNode
   /** Label for the single button in "edit" mode. */
@@ -85,7 +84,7 @@ type CardFormProps = {
   unnumbered?: boolean
   /** Per-field notes shown as warnings, e.g. fields the AI was unsure about. */
   fieldNotes?: Partial<Record<keyof CardFormValues, string>>
-  /** The collection, to flag cards already in it. `askOnSave` offers to merge plain extra copies. */
+  /** The collection, to flag cards already in it. `askOnSave` checks that an extra copy is meant. */
   duplicates?: { cards: Card[]; excludeId?: string; askOnSave: boolean }
   /**
    * Fill blank fields from matching cards in the collection (and the set's checklist, with `setHelp`)
@@ -250,17 +249,17 @@ export function CardForm({
   )
   const setFolded = mode === 'new' && !setOpen && !errors.year && !errors.set_name && !errors.sport
 
-  async function save(formValues: CardFormValues, addAnother: boolean, mergeInto?: Card) {
+  async function save(formValues: CardFormValues, addAnother: boolean) {
     setStatus(null)
     setPending(null)
     setSaving(true)
     try {
-      await onSubmit(formValues, { addAnother, mergeInto })
+      await onSubmit(formValues, { addAnother })
       if (addAnother) {
         const title = cardTitle(toCardInput(formValues))
         const count = savedThisSession()
         const tally = count > 1 ? ` · ${count} this session` : ''
-        setStatus({ kind: 'ok', text: `${mergeInto ? 'Added to quantity' : 'Saved'}: ${title}${tally}` })
+        setStatus({ kind: 'ok', text: `Saved: ${title}${tally}` })
         reset(stickyForm(formValues))
         setFilledNote(null)
         setParallelNote(null)
@@ -277,7 +276,7 @@ export function CardForm({
 
   const submit = (addAnother: boolean) =>
     handleSubmit(async (formValues) => {
-      // Ask first when this is a plain extra copy (merge?) or looks like a card entered twice.
+      // Ask first when this is a plain extra copy or looks like a card entered twice.
       const ask = duplicates?.askOnSave
         ? findDuplicates(toCardInput(formValues), duplicates.cards, duplicates.excludeId).find(
             (m) => m.kind !== 'other-copy',
@@ -746,10 +745,8 @@ export function CardForm({
       {pending && (
         <DuplicatePrompt
           match={pending.match}
-          quantity={Number(pending.values.quantity) || 1}
           busy={saving}
-          onMerge={() => void save(pending.values, pending.addAnother, pending.match.card)}
-          onSeparate={() => void save(pending.values, pending.addAnother)}
+          onSave={() => void save(pending.values, pending.addAnother)}
           onCancel={() => setPending(null)}
         />
       )}

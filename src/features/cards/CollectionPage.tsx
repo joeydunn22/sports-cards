@@ -21,6 +21,7 @@ import {
   type CardGroup,
   type GroupBy,
 } from './collection'
+import { groupCopies } from './copies'
 import { FilterPanel } from './FilterPanel'
 import { GroupList } from './GroupList'
 import { QuickFilters } from './QuickFilters'
@@ -56,7 +57,10 @@ export function CollectionPage() {
   const summary = useMemo(() => summarize(cards), [cards])
   const activeSorting = found ? searchSorting : sorting
   const changeSorting = found ? setSearchSorting : setSorting
-  const table = useCardTable(filtered, activeSorting, changeSorting)
+  // Copies of one card are a single entry with a count.
+  const entries = useMemo(() => groupCopies(filtered), [filtered])
+  const allEntries = useMemo(() => groupCopies(cards).length, [cards])
+  const table = useCardTable(entries, activeSorting, changeSorting)
   const activeFilters = countActiveFilters(filters)
   const currentSort = sortKey(activeSorting)
   const sortOptions = found ? [{ label: 'Best match', sorting: BEST_MATCH }, ...SORT_OPTIONS] : SORT_OPTIONS
@@ -92,13 +96,13 @@ export function CollectionPage() {
     window.scrollTo({ top: 0 })
   }
   const noun = VIEWS.find(([v]) => v === view)![2]
-  const shownCount = view === 'cards' ? filtered.length : groups.length
+  const shownCount = view === 'cards' ? entries.length : groups.length
   const countLine =
     view !== 'cards'
       ? `${groups.length.toLocaleString()} ${groups.length === 1 ? noun : `${noun}s`}`
       : filtered.length === cards.length
-        ? `${cards.length} ${cards.length === 1 ? 'entry' : 'entries'}`
-        : `Showing ${filtered.length} of ${cards.length}`
+        ? `${allEntries} ${allEntries === 1 ? 'entry' : 'entries'}`
+        : `Showing ${entries.length} of ${allEntries}`
 
   const subtitle = [
     plural(summary.totalCards, 'card'),

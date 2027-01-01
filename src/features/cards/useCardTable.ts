@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-table'
 import { formatSerial } from '../../lib/format'
 import { createElement } from 'react'
+import { CountBadge } from '../../components/CountBadge'
 import type { Card } from '../../types/card'
 import { CardBadges } from './CardBadges'
 
@@ -24,7 +25,17 @@ const helper = createColumnHelper<typeof features, Card>()
 
 /** Optional columns map null to undefined so `sortUndefined: 'last'` keeps blanks at the bottom. */
 const columns = helper.columns([
-  helper.accessor('player', { header: 'Player', sortFn: 'text' }),
+  helper.accessor('player', {
+    header: 'Player',
+    sortFn: 'text',
+    cell: (info) =>
+      createElement(
+        'span',
+        { className: 'flex items-center gap-2' },
+        info.getValue(),
+        createElement(CountBadge, { count: info.row.original.quantity }),
+      ),
+  }),
   helper.accessor('year', { header: 'Year', sortFn: 'text', sortDescFirst: true }),
   helper.accessor('set_name', { header: 'Set', sortFn: 'text' }),
   helper.accessor((c) => c.insert_name ?? undefined, {

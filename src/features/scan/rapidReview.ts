@@ -6,7 +6,7 @@ import { asExtraction, fieldLabel, fieldNotes, inboxSection } from './extraction
 /**
  * Why a card can't be saved straight from the rapid review deck, or null when it can. The full form
  * handles these: a required field the AI left blank (or a serial without its print run), and a card
- * already in the collection (add to its quantity, or the same copy entered twice).
+ * already in the collection (another copy, or the same one photographed twice).
  */
 export function quickSaveBlocker(values: CardFormValues, cards: Card[]): string | null {
   const parsed = cardFormSchema.safeParse(values)
@@ -15,7 +15,7 @@ export function quickSaveBlocker(values: CardFormValues, cards: Card[]): string 
     return `Fill in ${fields.join(', ')}`
   }
   const match = findDuplicates(toCardInput(values), cards).find((m) => m.kind !== 'other-copy')
-  if (match) return match.kind === 'mergeable' ? 'Already in your collection' : 'Looks like a card you’ve saved'
+  if (match) return match.kind === 'plain-copy' ? 'Already in your collection' : 'Looks like a card you’ve saved'
   return null
 }
 
@@ -37,7 +37,7 @@ export type SheetItem = { scan: CardScan; values: CardFormValues }
 
 /**
  * The cards the review sheet offers, in inbox order: clean ones that can be saved as they are. A second copy
- * of a card on the same sheet waits for the deck, where it can be added to the first one's quantity.
+ * of a card on the same sheet waits for the deck, where I confirm that there are two.
  */
 export function sheetItems(scans: CardScan[], cards: Card[], valuesOf: (scan: CardScan) => CardFormValues): SheetItem[] {
   const items: SheetItem[] = []

@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router'
+import { CountBadge } from '../../components/CountBadge'
 import { listGroup } from '../../components/ui'
 import { CardBadges } from './CardBadges'
 import { CardThumb } from './CardThumb'
@@ -83,7 +84,6 @@ export function CardList({ table }: { table: CardTableInstance }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[16px] font-semibold tracking-tight text-ink-50">
                   {card.player}
-                  {card.quantity > 1 && <span className="font-normal text-ink-500"> ×{card.quantity}</span>}
                 </p>
                 <p className="truncate text-[13px] text-ink-400">
                   {card.year} {card.set_name} <span className="text-ink-600">#{card.card_number}</span>
@@ -97,6 +97,7 @@ export function CardList({ table }: { table: CardTableInstance }) {
                   <CardBadges card={card} />
                 </div>
               </div>
+              <CountBadge count={card.quantity} />
             </Link>
           </li>
         )

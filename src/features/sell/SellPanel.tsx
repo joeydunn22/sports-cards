@@ -11,8 +11,8 @@ import { normalizeMoney } from '../cards/cardSchema'
 import { soldSearchUrl } from '../value/soldSearch'
 import { ebayDescription, ebayTitle } from './listing'
 
-/** Everything for an eBay listing, to copy and share into it by hand, then marking the card sold. */
-export function SellPanel({ card }: { card: Card }) {
+/** Everything for an eBay listing, to copy and share into it by hand, then marking the card sold. `others`: copies owned besides this row. */
+export function SellPanel({ card, others }: { card: Card; others: number }) {
   const [open, setOpen] = useState(false)
   const title = ebayTitle(card)
   return (
@@ -28,7 +28,7 @@ export function SellPanel({ card }: { card: Card }) {
         <a href={soldSearchUrl(card)} target="_blank" rel="noreferrer" className={`${buttonSecondary} min-h-12`}>
           <Icon name="search" size={18} /> Check sold prices on eBay
         </a>
-        <MarkSold card={card} />
+        <MarkSold card={card} others={others} />
       </div>
     </details>
   )
@@ -80,7 +80,7 @@ function today(): string {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
-function MarkSold({ card }: { card: Card }) {
+function MarkSold({ card, others }: { card: Card; others: number }) {
   const sell = useSellCard()
   const [asking, setAsking] = useState(false)
   const [price, setPrice] = useState('')
@@ -109,7 +109,7 @@ function MarkSold({ card }: { card: Card }) {
   if (!asking) {
     return (
       <button type="button" onClick={() => setAsking(true)} className={`${buttonSecondary} min-h-12`}>
-        <Icon name="check" size={18} /> Mark {card.quantity > 1 ? 'one copy ' : ''}sold
+        <Icon name="check" size={18} /> Mark {card.quantity > 1 ? 'one copy ' : others > 0 ? 'this copy ' : ''}sold
       </button>
     )
   }
@@ -127,8 +127,10 @@ function MarkSold({ card }: { card: Card }) {
       </div>
       <p className="text-xs text-ink-500">
         {card.quantity > 1
-          ? `One copy moves to your sold cards, without photos. You keep ${card.quantity - 1}.`
-          : 'It leaves your collection list and stays under the Sold filter.'}
+          ? `One copy moves to your sold cards, without photos. You keep ${card.quantity - 1 + others}.`
+          : others > 0
+            ? `This copy and its photos move to your sold cards. You keep ${others}.`
+            : 'It leaves your collection list and stays under the Sold filter.'}
       </p>
       {problem && <p className="text-xs text-red-400">{problem}</p>}
       <div className="flex gap-2">

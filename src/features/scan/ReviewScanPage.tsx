@@ -9,13 +9,12 @@ import {
   useConfirmScan,
   useDeleteScan,
   useLookupScans,
-  useMergeScan,
   useRereadScans,
   useScanPolling,
   useScans,
 } from '../../hooks/useScans'
 import { flashSaved, recordSave } from '../../lib/feedback'
-import type { Card, CardScan } from '../../types/card'
+import type { CardScan } from '../../types/card'
 import { CardForm } from '../cards/CardForm'
 import { CardPhotos } from '../cards/CardPhotos'
 import { toCardInput, type CardFormValues } from '../cards/cardSchema'
@@ -55,7 +54,6 @@ export function ReviewScanPage() {
   const cards = cardsData ?? NO_CARDS
   const suggestions = useMemo(() => buildSuggestions(cards), [cards])
   const confirmScan = useConfirmScan()
-  const mergeScan = useMergeScan()
   const deleteScan = useDeleteScan()
   const reread = useRereadScans()
   const lookup = useLookupScans()
@@ -105,10 +103,9 @@ export function ReviewScanPage() {
     if (ok) lookup.mutate([scan!.id])
   }
 
-  async function handleSubmit(values: CardFormValues, { mergeInto }: { mergeInto?: Card }) {
+  async function handleSubmit(values: CardFormValues) {
     const input = toCardInput(values)
-    if (mergeInto) await mergeScan.mutateAsync({ scan: scan!, card: mergeInto, quantity: input.quantity ?? 1, input })
-    else await confirmScan.mutateAsync({ scan: scan!, input })
+    await confirmScan.mutateAsync({ scan: scan!, input })
     recordSave()
     flashSaved()
     rememberScanValues(values)

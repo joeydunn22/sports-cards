@@ -1,11 +1,11 @@
-import { buttonGhost, buttonPrimary, buttonSecondary } from '../../components/ui'
+import { buttonGhost, buttonPrimary } from '../../components/ui'
 import { cardTitle } from './cardText'
 import { CardThumb } from './CardThumb'
 import type { DuplicateMatch } from './duplicates'
 
 const LABEL: Record<DuplicateMatch['kind'], string> = {
   'same-copy': 'This exact card is already saved',
-  mergeable: 'Already in your collection',
+  'plain-copy': 'Already in your collection',
   'other-copy': 'You have another copy',
 }
 
@@ -36,15 +36,13 @@ export function DuplicateNotice({ matches }: { matches: DuplicateMatch[] }) {
 
 type DuplicatePromptProps = {
   match: DuplicateMatch
-  quantity: number
   busy: boolean
-  onMerge: () => void
-  onSeparate: () => void
+  onSave: () => void
   onCancel: () => void
 }
 
 /** Asked on save when the card is a plain extra copy, or looks like a card entered twice. */
-export function DuplicatePrompt({ match, quantity, busy, onMerge, onSeparate, onCancel }: DuplicatePromptProps) {
+export function DuplicatePrompt({ match, busy, onSave, onCancel }: DuplicatePromptProps) {
   const { card, kind } = match
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center">
@@ -64,23 +62,13 @@ export function DuplicatePrompt({ match, quantity, busy, onMerge, onSeparate, on
             <p className="mt-1 text-sm text-ink-400">
               {kind === 'same-copy'
                 ? 'It has the same serial number or grading cert, so it may be the same card entered twice.'
-                : `Quantity ${card.quantity}. Another copy can go on the same entry.`}
+                : 'If this is another one, it’s saved with its own photos and counted with the first. If it’s the same card again, go back.'}
             </p>
           </div>
         </div>
         <div className="flex flex-col gap-2">
-          {kind === 'mergeable' && (
-            <button type="button" disabled={busy} onClick={onMerge} className={`${buttonPrimary} min-h-12`}>
-              Add to it (quantity {card.quantity + quantity})
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onSeparate}
-            className={`${kind === 'mergeable' ? buttonSecondary : buttonPrimary} min-h-12`}
-          >
-            {kind === 'mergeable' ? 'Save as a separate entry' : 'Save anyway'}
+          <button type="button" disabled={busy} onClick={onSave} className={`${buttonPrimary} min-h-12`}>
+            {kind === 'plain-copy' ? 'Save as another copy' : 'Save anyway'}
           </button>
           <button type="button" disabled={busy} onClick={onCancel} className={`${buttonGhost} min-h-12`}>
             Go back

@@ -27,7 +27,7 @@ describe('quickSaveBlocker', () => {
     expect(quickSaveBlocker({ ...values, serial_number: '12' }, [])).toBe('Fill in Print run')
   })
 
-  it('sends a plain extra copy to the form, where it can be added to the quantity', () => {
+  it('sends a plain extra copy to the form, to confirm that there are two', () => {
     const owned = makeCard({ player: 'Gunnar Henderson', year: '2023', set_name: 'Topps', card_number: '18' })
     expect(quickSaveBlocker(values, [owned])).toBe('Already in your collection')
   })

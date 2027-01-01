@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import { CountBadge } from '../../components/CountBadge'
 import { Icon } from '../../components/Icon'
 import { buttonSecondary, panel, sectionTitle } from '../../components/ui'
 import { NO_CARDS, useCards } from '../../hooks/useCards'
@@ -8,6 +9,8 @@ import type { Card } from '../../types/card'
 import { CardBadges } from './CardBadges'
 import { CardPhotos } from './CardPhotos'
 import { isSold } from './collection'
+import { copiesOf, countCopies } from './copies'
+import { CopyPicker } from './CopyPicker'
 import { SellPanel } from '../sell/SellPanel'
 import { ValuePanel } from '../value/ValuePanel'
 import { teamColors } from './teamColors'
@@ -26,7 +29,6 @@ export function CardDetailPage() {
   const from = location.state as CardOrder | null
   const order = from?.order
   const fromValue = Boolean(from?.value)
-  const at = order && id ? order.indexOf(id) : -1
 
   if (isPending) return <p className="p-6 text-ink-400">Loading…</p>
   if (!card) {
@@ -39,6 +41,11 @@ export function CardDetailPage() {
       </main>
     )
   }
+
+  const copies = copiesOf(card, cards)
+  // The collection lists one copy for all of them, so any copy sits at that one's place.
+  const exact = order?.indexOf(card.id) ?? -1
+  const at = exact >= 0 ? exact : (order?.findIndex((o) => copies.some((c) => c.id === o)) ?? -1)
 
   const colors = teamColors(card.team, card)
   const version = [card.insert_name, card.parallel, card.variation].filter(Boolean).join(' · ')
@@ -57,7 +64,7 @@ export function CardDetailPage() {
           <Icon name="back" size={20} /> {fromValue ? 'Value' : 'Collection'}
         </Link>
         <div className="flex items-center gap-1">
-          {order && (
+          {order && at >= 0 && (
             <>
               <StepLink to={prev} state={location.state} label="Previous card" flip />
               <span className="px-1 text-[13px] text-ink-500 tabular-nums">
@@ -77,6 +84,7 @@ export function CardDetailPage() {
       </div>
 
       <CardPhotos key={card.id} front={card.front_image_path} back={card.back_image_path} cardId={card.id} addMissing />
+      <CopyPicker card={card} copies={copies} />
 
       <header className="mt-5 mb-5 flex flex-col gap-1">
         {card.team && (
@@ -87,9 +95,9 @@ export function CardDetailPage() {
             {card.team}
           </p>
         )}
-        <h1 className="text-[32px] leading-tight font-bold tracking-tight text-ink-50">
+        <h1 className="flex items-center gap-3 text-[32px] leading-tight font-bold tracking-tight text-ink-50">
           {card.player}
-          {card.quantity > 1 && <span className="font-normal text-ink-500"> ×{card.quantity}</span>}
+          <CountBadge count={countCopies(copies)} />
         </h1>
         <p className="text-[15px] text-ink-400">
           {card.year} {card.set_name} <span className="text-ink-500">#{card.card_number}</span>
@@ -101,7 +109,7 @@ export function CardDetailPage() {
       </header>
 
       <TeamRule colors={colors} />
-      <Details key={card.id} card={card} openValue={fromValue} />
+      <Details key={card.id} card={card} copies={countCopies(copies)} openValue={fromValue} />
     </main>
   )
 }
@@ -132,7 +140,7 @@ const day = (d: string) =>
   new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 
 /** Every field that has a value; empty ones are left out. Money sits in its own collapsed section. */
-function Details({ card, openValue }: { card: Card; openValue: boolean }) {
+function Details({ card, copies, openValue }: { card: Card; copies: number; openValue: boolean }) {
   const grade = card.is_graded ? [card.grade_company, card.grade].filter(Boolean).join(' ') || 'Yes' : null
   const identity: [string, ReactNode][] = [
     ['Year', card.year],
@@ -147,7 +155,7 @@ function Details({ card, openValue }: { card: Card; openValue: boolean }) {
     ['Graded', grade],
     ['Cert #', card.is_graded ? card.cert_number : null],
     ['Condition', card.raw_condition],
-    ['Quantity', card.quantity > 1 ? card.quantity : null],
+    ['Quantity', copies > 1 ? copies : null],
     ['Added', day(card.created_at)],
   ]
 
@@ -161,7 +169,7 @@ function Details({ card, openValue }: { card: Card; openValue: boolean }) {
         <FieldList rows={identity} />
       </section>
       <ValuePanel card={card} open={openValue} />
-      {!isSold(card) && <SellPanel card={card} />}
+      {!isSold(card) && <SellPanel card={card} others={copies - card.quantity} />}
     </div>
   )
 }

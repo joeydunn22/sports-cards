@@ -12,10 +12,10 @@ type Candidate = Pick<
 /**
  * How an existing card relates to the one being saved:
  * - same-copy: the very same physical card (same serial or same grading cert), probably entered twice.
- * - mergeable: plain raw copies, so adding to the existing card's quantity is the tidy option.
- * - other-copy: another copy that stays its own row (graded slabs and numbered cards are tracked one by one).
+ * - plain-copy: another raw copy. It gets a row and photos of its own; the collection counts them together (copies.ts).
+ * - other-copy: a copy told apart by its slab or serial number, listed on its own.
  */
-export type DuplicateKind = 'same-copy' | 'mergeable' | 'other-copy'
+export type DuplicateKind = 'same-copy' | 'plain-copy' | 'other-copy'
 export type DuplicateMatch = { card: Card; kind: DuplicateKind }
 
 /** Case, spacing and punctuation don't matter: "Ken Griffey Jr." matches "ken griffey jr", "RC-12" matches "RC12". */
@@ -34,11 +34,11 @@ function kindOf(candidate: Candidate, card: Card): DuplicateKind | null {
   if (serialA != null && serialB != null) return serialA === serialB ? 'same-copy' : null
   const certA = norm(candidate.cert_number)
   if (candidate.is_graded && card.is_graded && certA && certA === norm(card.cert_number)) return 'same-copy'
-  if (!candidate.is_graded && !card.is_graded && serialA == null && serialB == null) return 'mergeable'
+  if (!candidate.is_graded && !card.is_graded && serialA == null && serialB == null) return 'plain-copy'
   return 'other-copy'
 }
 
-const ORDER: Record<DuplicateKind, number> = { 'same-copy': 0, mergeable: 1, 'other-copy': 2 }
+const ORDER: Record<DuplicateKind, number> = { 'same-copy': 0, 'plain-copy': 1, 'other-copy': 2 }
 
 /** Owned cards that are the same card as `candidate`, most relevant first. Sold cards don't count. */
 export function findDuplicates(candidate: Candidate, cards: Card[], excludeId?: string): DuplicateMatch[] {

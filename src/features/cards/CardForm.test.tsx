@@ -70,7 +70,7 @@ describe('CardForm', () => {
     expect(screen.queryByLabelText('Condition')).not.toBeInTheDocument()
   })
 
-  it('offers to add an extra copy to the existing card instead of a new entry', async () => {
+  it('asks before saving an extra copy, which becomes a card of its own', async () => {
     const existing = makeCard({ player: 'Shohei Ohtani', year: '2023', set_name: 'Topps Finest', card_number: '12' })
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     render(
@@ -91,10 +91,10 @@ describe('CardForm', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save & add another' }))
     expect(onSubmit).not.toHaveBeenCalled()
-    await user.click(await screen.findByRole('button', { name: 'Add to it (quantity 2)' }))
+    await user.click(await screen.findByRole('button', { name: 'Save as another copy' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    expect(onSubmit.mock.calls[0][1]).toEqual({ addAnother: true, mergeInto: existing })
-    expect(await screen.findByText(/Added to quantity/)).toBeInTheDocument()
+    expect(onSubmit.mock.calls[0][1]).toEqual({ addAnother: true })
+    expect(await screen.findByText(/^Saved: /)).toBeInTheDocument()
   })
 
   it('fills team and sport from the player’s other cards when Player is left', async () => {
