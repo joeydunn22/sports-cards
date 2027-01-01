@@ -71,8 +71,8 @@ export function ScanPage() {
       {processing > 0 && (
         <p className="flex items-center gap-2 rounded-xl bg-accent-950/60 px-3 py-2 text-sm text-accent-200">
           <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent-400" />
-          The AI is working on {processing} {processing === 1 ? 'card' : 'cards'}. Usually a few minutes; this page
-          updates by itself.
+          The AI is working on {processing} {processing === 1 ? 'card' : 'cards'}. Usually a few minutes. You
+          can close the app; it carries on.
         </p>
       )}
       {recutting > 0 && (

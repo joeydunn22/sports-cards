@@ -262,7 +262,7 @@ export function BulkPage() {
               {readScans.isError
                 ? 'They couldn’t be sent to the AI yet; you can send them from the inbox.'
                 : aiOutcome === 'sent'
-                  ? 'The AI is reading them now. Review them whenever you’re ready.'
+                  ? 'The AI is reading them now. You can close the app; they’ll be waiting in your inbox.'
                   : 'They haven’t been sent to the AI. Send them from the inbox when you’re ready.'}
             </p>
           </div>

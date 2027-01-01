@@ -3,6 +3,7 @@
 //   POST { action: "poll" } collects finished results into card_scans.extraction. Cards whose reading
 //     doesn't fit its set's checklist (verify.ts) or is in doubt (triage.ts) go out again, once, for a second
 //     look with a shortlist of likely cards and web search.
+//   POST { action: "watch", step } is the function calling itself to poll while the app is closed (watch.ts).
 //   With a CARDSIGHT_API_KEY secret, submit also has CardSight identify each front photo in the background,
 //     and poll compares its answer with Claude's (see cardsight.ts). Without the key, nothing is sent there.
 //   POST { action: "lookup", ids } runs that checklist pass on reviewed-ready cards on request.
@@ -49,6 +50,7 @@ import { asConflict, cardSightHint, compare, gaveHint, identify, needsAnotherPho
 import { usageDollars } from './pricing.ts'
 import { asStack, cardSightSegment, stackHint } from './stack.ts'
 import { triage } from './triage.ts'
+import { asStep, claimMark, nextWatch, unclaimed, WATCH_WAIT_MS } from './watch.ts'
 import { openConflict, secondLookHint, verify, type Check } from './verify.ts'
 
 const MODELS = [
@@ -257,10 +259,20 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     const ids = Array.isArray(body.ids) ? (body.ids as string[]) : null
     if (body.action === 'submit') {
-      return json(await submit(supabase, anthropic, isModel(body.model) ? body.model : DEFAULT_MODEL, ids))
+      const sent = await submit(supabase, anthropic, isModel(body.model) ? body.model : DEFAULT_MODEL, ids)
+      if (sent.submitted) EdgeRuntime.waitUntil(callWatch(authorization, apiKey, 0))
+      return json(sent)
+    }
+    if (body.action === 'watch') {
+      EdgeRuntime.waitUntil(watch(supabase, anthropic, asStep(body.step), (step) => callWatch(authorization, apiKey, step)))
+      return json({ watching: true }, 202)
     }
     if (body.action === 'poll') return json(await poll(supabase, anthropic))
-    if (body.action === 'lookup' && ids) return json(await requestLookups(supabase, anthropic, ids))
+    if (body.action === 'lookup' && ids) {
+      const sent = await requestLookups(supabase, anthropic, ids)
+      if (sent.submitted) EdgeRuntime.waitUntil(callWatch(authorization, apiKey, 0))
+      return json(sent)
+    }
     if (body.action === 'parallels' && Array.isArray(body.sets)) {
       const model = isModel(body.model) ? body.model : DEFAULT_MODEL
       return json(await fetchParallels(supabase, anthropic, model, body.sets, body.now === true))
@@ -275,6 +287,35 @@ Deno.serve(async (req) => {
     return json({ error: err instanceof Error ? err.message : 'Something went wrong.' }, 500)
   }
 })
+
+/** Starts the next background check in a call of its own, with its own time limit. A lost one is no harm: the app checks too. */
+async function callWatch(authorization: string, apiKey: string, step: number) {
+  try {
+    const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/scan-cards`, {
+      method: 'POST',
+      headers: { Authorization: authorization, apikey: apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'watch', step }),
+    })
+    // 401: the sign-in has run out.
+    if (!response.ok) console.error(`Background check ${step} not started: ${response.status}`)
+    await response.body?.cancel()
+  } catch (err) {
+    console.error(`Background check ${step} not started`, err)
+  }
+}
+
+async function watch(supabase: SupabaseClient, anthropic: Anthropic, step: number, call: (step: number) => Promise<void>) {
+  await new Promise((resolve) => setTimeout(resolve, WATCH_WAIT_MS))
+  const out = await poll(supabase, anthropic).then(
+    ({ processing }) => processing,
+    (err) => {
+      console.error('Background check failed', err)
+      return null
+    },
+  )
+  const next = nextWatch(step, out)
+  if (next !== null) await call(next)
+}
 
 async function submit(supabase: SupabaseClient, anthropic: Anthropic, model: Model, ids: string[] | null) {
   let query = supabase.from('card_scans').select(`id, ${SCAN_COLUMNS}, extraction`).eq('status', 'pending')
@@ -457,7 +498,7 @@ async function releaseLostScans(supabase: SupabaseClient, batchId: string): Prom
   for (const scan of scans) {
     const update =
       scan.status === 'looking_up'
-        ? { status: 'ready', extraction: { ...scan.extraction, lookup: { error: 'The checklist search expired. Showing the first reading.' } } }
+        ? { status: 'ready', error: null, extraction: { ...scan.extraction, lookup: { error: 'The checklist search expired. Showing the first reading.' } } }
         : { status: 'failed', error: 'The AI’s answer expired before it was collected. Tap “Read again”.' }
     const { error: updateError } = await supabase
       .from('card_scans')
@@ -467,6 +508,20 @@ async function releaseLostScans(supabase: SupabaseClient, batchId: string): Prom
     if (updateError) throw updateError
   }
   return scans.length
+}
+
+/** False when the app or the background check is collecting this batch already. */
+async function claimBatch(supabase: SupabaseClient, batchId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('card_scans')
+    .update({ error: claimMark() })
+    .eq('batch_id', batchId)
+    .in('status', ['processing', 'looking_up'])
+    .or(unclaimed())
+    .select('id')
+  // Better collected twice than never.
+  if (error) console.error('Batch not claimed', error)
+  return error !== null || data.length > 0
 }
 
 async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
@@ -492,7 +547,8 @@ async function poll(supabase: SupabaseClient, anthropic: Anthropic) {
     const results = await batchResults(anthropic, batchId)
     if (results === 'running') stillProcessing += scans.filter((s) => s.batch_id === batchId).length
     else if (results === 'gone') updated += await releaseLostScans(supabase, batchId)
-    else for await (const result of results) finished.push(result)
+    else if (await claimBatch(supabase, batchId)) for await (const result of results) finished.push(result)
+    else stillProcessing += scans.filter((s) => s.batch_id === batchId).length
   }
 
   // First readings, and the baseball sets among them seen for the first time: their Cardpedia page goes
@@ -799,9 +855,9 @@ type ParallelGroup = { insert_name?: unknown; parallels?: unknown }
 function toLookupUpdate(
   result: Anthropic.Messages.MessageBatchIndividualResponse,
   reading: Reading,
-): { update: { status: string; extraction: Record<string, unknown> }; setParallels: ParallelGroup[]; answer: Reading | null } {
+): { update: { status: string; error: null; extraction: Record<string, unknown> }; setParallels: ParallelGroup[]; answer: Reading | null } {
   const done = (lookup: Record<string, unknown>, setParallels: ParallelGroup[] = [], answer: Reading | null = null) => ({
-    update: { status: 'ready', extraction: { ...reading, lookup } as Record<string, unknown> },
+    update: { status: 'ready', error: null, extraction: { ...reading, lookup } as Record<string, unknown> },
     setParallels,
     answer,
   })

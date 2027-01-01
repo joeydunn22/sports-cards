@@ -162,7 +162,7 @@ export function CapturePage() {
                 ? 'They haven’t been sent to the AI. Send them from the inbox when you’re ready.'
                 : readScans.isError
                 ? 'They couldn’t be sent to the AI yet; you can send them from the inbox.'
-                : 'The AI is reading them now. Review them whenever you’re ready.'}
+                : 'The AI is reading them now. You can close the app; they’ll be waiting in your inbox.'}
             </p>
           </div>
           <div className="flex w-full max-w-xs flex-col gap-2">

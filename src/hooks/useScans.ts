@@ -45,12 +45,19 @@ export async function callScanFunction<T>(body: Record<string, unknown>): Promis
   return data as T
 }
 
+/** A new hour on the sign-in: the function collects the results with it after the app is closed. */
+async function renewSignIn() {
+  await supabase.auth.refreshSession().catch(() => null) // The one there is still works, for less long.
+}
+
 /** Sends cards waiting in the inbox to the AI (all pending ones, or just `ids`). */
 export function useReadScans() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ model, ids }: { model: string; ids?: string[] }) =>
-      callScanFunction<{ submitted: number }>({ action: 'submit', model, ids }),
+    mutationFn: async ({ model, ids }: { model: string; ids?: string[] }) => {
+      await renewSignIn()
+      return callScanFunction<{ submitted: number }>({ action: 'submit', model, ids })
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: SCANS_KEY }),
   })
 }
@@ -65,6 +72,7 @@ export function useRereadScans() {
         .update({ status: 'pending', error: null, batch_id: null })
         .in('id', ids)
       if (error) throw error
+      await renewSignIn()
       return callScanFunction<{ submitted: number }>({ action: 'submit', model, ids })
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: SCANS_KEY }),
@@ -75,7 +83,10 @@ export function useRereadScans() {
 export function useLookupScans() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (ids: string[]) => callScanFunction<{ submitted: number }>({ action: 'lookup', ids }),
+    mutationFn: async (ids: string[]) => {
+      await renewSignIn()
+      return callScanFunction<{ submitted: number }>({ action: 'lookup', ids })
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: SCANS_KEY }),
   })
 }
@@ -83,21 +94,22 @@ export function useLookupScans() {
 /** While any card is being read or looked up, check for results every so often and refresh the inbox. */
 export function useScanPolling(scans: CardScan[]) {
   const queryClient = useQueryClient()
-  const processing = scans.some((s) => s.status === 'processing' || s.status === 'looking_up')
+  const out = scans.filter((s) => s.status === 'processing' || s.status === 'looking_up').length
   const poll = useQuery({
     queryKey: ['scan-poll'],
-    enabled: processing && !IS_DEMO,
+    enabled: out > 0 && !IS_DEMO,
     refetchInterval: POLL_MS,
     refetchOnWindowFocus: true,
     queryFn: () => callScanFunction<{ updated: number; processing: number }>({ action: 'poll' }),
   })
-  const updated = poll.data?.updated ?? 0
+  // Fewer cards out than shown here: the background check collected them.
+  const changed = poll.data && (poll.data.updated > 0 || poll.data.processing !== out)
   useEffect(() => {
-    if (updated > 0) {
+    if (changed) {
       void queryClient.invalidateQueries({ queryKey: SCANS_KEY })
       void queryClient.invalidateQueries({ queryKey: AI_USAGE_KEY })
     }
-  }, [poll.dataUpdatedAt, updated, queryClient])
+  }, [poll.dataUpdatedAt, changed, queryClient])
   return poll
 }
 
