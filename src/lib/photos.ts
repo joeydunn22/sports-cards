@@ -201,6 +201,10 @@ export async function cropCard(img: HTMLImageElement, found: Outline, turn = 0):
   return crop
 }
 
+/** Room round a card in its close-up, and the close-up's long side. */
+const CLOSE_UP_ROOM = 0.06
+const CLOSE_UP_EDGE = 1400
+
 /** How much of the AI's copy is table and holder, each side, about: the light isn't measured there. */
 const ROUND_CARD = 0.12
 
@@ -260,6 +264,15 @@ export async function shrinkPhoto(img: HTMLImageElement, maxEdge: number): Promi
   const { blob } = await encode(small, 0.8)
   releaseCanvas(small)
   return blob
+}
+
+/** One card's part of the photo, with some room round it, for setting its corners by hand close up. */
+export function closeUp(img: HTMLImageElement, outline: Outline): { box: Box; pixels: Pixels } {
+  const box = padBox(quadBox(savedArea(outline)), CLOSE_UP_ROOM)
+  const part = cut(img, box, CLOSE_UP_EDGE)
+  const pixels = canvasPixels(part)
+  releaseCanvas(part)
+  return { box, pixels }
 }
 
 /** The part of the photo inside a box, at most `maxEdge` on the long side. */

@@ -2,9 +2,12 @@ import { useEffect, useState, type ChangeEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { buttonPrimary, buttonSecondary, panel } from '../../components/ui'
 import { useGoBack } from '../../hooks/useGoBack'
-import { quadBox, type Outline } from '../../lib/cardFinder'
-import { findCards, loadImage, type Side } from '../../lib/photos'
+import type { Box, Pixels } from '../../lib/cardDetect'
+import { quadBox, savedArea, type Outline } from '../../lib/cardFinder'
+import type { Quad } from '../../lib/photoEdit'
+import { closeUp, findCards, loadImage, type Side } from '../../lib/photos'
 import { OutlineEditor } from '../scan/OutlineEditor'
+import { CornerEditor } from './CornerEditor'
 
 const size = ({ quad }: Outline) => {
   const { w, h } = quadBox(quad)
@@ -12,6 +15,12 @@ const size = ({ quad }: Outline) => {
 }
 
 type Shot = { image: HTMLImageElement; url: string; found: Outline[]; outlines: Outline[] }
+
+/** A card close up: the part of the photo it shows. */
+type Close = { box: Box; pixels: Pixels }
+
+const intoBox = (quad: Quad, { x, y, w, h }: Box) => quad.map((p) => ({ x: (p.x - x) / w, y: (p.y - y) / h })) as Quad
+const outOfBox = (quad: Quad, { x, y, w, h }: Box) => quad.map((p) => ({ x: x + p.x * w, y: y + p.y * h })) as Quad
 
 type NewPhotoProps = {
   side: Side
@@ -27,9 +36,11 @@ type NewPhotoProps = {
 export function NewPhoto({ side, title, replacing, backTo, onSave }: NewPhotoProps) {
   const goBack = useGoBack()
   const [shot, setShot] = useState<Shot | null>(null)
+  const [close, setClose] = useState<Close | null>(null)
   const [busy, setBusy] = useState<'finding' | 'saving' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const url = shot?.url
+  const outline = shot?.outlines[0]
 
   useEffect(() => () => {
     if (url) URL.revokeObjectURL(url)
@@ -46,12 +57,20 @@ export function NewPhoto({ side, title, replacing, backTo, onSave }: NewPhotoPro
       const found = await findCards(image)
       // Something else may lie next to the card: the biggest is most likely the one being photographed.
       const outlines = [...found].sort((a, b) => size(b) - size(a)).slice(0, 1)
+      setClose(null)
       setShot({ image, url: URL.createObjectURL(file), found, outlines })
     } catch {
       setError('Couldn’t open that photo. Try taking it again.')
     } finally {
       setBusy(null)
     }
+  }
+
+  /** Corners set by hand are the whole truth: nothing is added round them. */
+  function fitCorners(corners: Quad) {
+    if (!shot || !outline || !close) return
+    const quad = outOfBox(corners, close.box)
+    setShot({ ...shot, outlines: [{ quad, holder: quad, flaw: outline.flaw }] })
   }
 
   async function save() {
@@ -81,8 +100,29 @@ export function NewPhoto({ side, title, replacing, backTo, onSave }: NewPhotoPro
 
       {shot && (
         <section className={`${panel} mb-3 overflow-hidden`}>
-          {shot.found.length !== 1 && <p className="px-4 pt-3 text-sm text-ink-300">Tap the card you want.</p>}
-          <OutlineEditor key={shot.url} url={shot.url} outlines={shot.outlines} among={shot.found} single onChange={(outlines) => setShot({ ...shot, outlines })} />
+          {close && outline ? (
+            <>
+              <p className="px-4 pt-3 text-sm text-ink-300">Drag each corner to where the photo should end. It’s cut exactly there.</p>
+              <CornerEditor pixels={close.pixels} quad={intoBox(savedArea(outline), close.box)} onChange={fitCorners} />
+            </>
+          ) : (
+            <>
+              {shot.found.length !== 1 && <p className="px-4 pt-3 text-sm text-ink-300">Tap the card you want.</p>}
+              <OutlineEditor key={shot.url} url={shot.url} outlines={shot.outlines} among={shot.found} single onChange={(outlines) => setShot({ ...shot, outlines })} />
+            </>
+          )}
+          {outline && (
+            <div className="px-3 pb-3">
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => setClose(close ? null : closeUp(shot.image, outline))}
+                className={`${buttonSecondary} min-h-11 w-full`}
+              >
+                {close ? 'Back to the whole photo' : 'Fit the corners close up'}
+              </button>
+            </div>
+          )}
         </section>
       )}
       {error && <p className="mb-3 rounded-xl bg-red-950/60 px-3 py-2 text-sm text-red-300">{error}</p>}
