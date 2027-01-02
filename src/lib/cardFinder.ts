@@ -72,6 +72,8 @@ const MIN_LABEL_CELLS = 60
 const LABEL_GAP = 5
 /** Holders this narrow for their length are slabs or magnetic cases. */
 const NARROW = 0.7
+/** A line across a card shape with this much background on it runs through the table between two cards. */
+const GAP_SHARE = 0.85
 /** Holders this narrow are taken for slabs and kept whole: PSA's come out at 0.59 to 0.63 from above, magnetic cases at 0.64 and up. */
 const SLAB_RATIO = 0.64
 /** Cards and sleeves are within this of 0.72 wide for their height; toploaders are wider. */
@@ -446,7 +448,32 @@ function cardsInRegion(pixels: Pixels, box: Bounds, map: CellMap): Point[][] {
   for (const c of candidates.sort((p, q) => q.area * q.mean ** 2 - p.area * p.mean ** 2)) {
     if (!kept.some((k) => overlap(boundsOf(k.quad), boundsOf(c.quad)) > 0.08)) kept.push(c)
   }
-  return kept.map((c) => c.quad)
+  return kept.map((c) => (shapeRatio(c.quad) < NARROW ? endAtGap(c.quad, map) : c.quad))
+}
+
+/** A shape that runs on to the next card's holder, cut off where the table shows between the two. Others stay as they are. */
+export function endAtGap(quad: Point[], { cols, rows, off }: CellMap): Point[] {
+  const [tl, tr, br, bl] = quad
+  const on = (a: Point, b: Point, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+  const [w, h] = sidesOf(quad)
+  const tall = h >= w
+  const across = (t: number): [Point, Point] => (tall ? [on(tl, bl, t), on(tr, br, t)] : [on(tl, tr, t), on(bl, br, t)])
+  const isTable = (t: number) => {
+    const [a, b] = across(t)
+    const cells = Array.from({ length: 30 }, (_, i) => on(a, b, 0.05 + (0.9 * i) / 29)).map(({ x, y }) => {
+      const col = Math.min(cols - 1, Math.max(0, Math.floor(x / CELL)))
+      return off[Math.min(rows - 1, Math.max(0, Math.floor(y / CELL))) * cols + col]
+    })
+    return cells.filter((v) => v < DIFFERENT).length >= GAP_SHARE * cells.length
+  }
+  let [from, to] = [0, 1]
+  for (let t = 0.02; t < 0.2; t += CELL / 2 / Math.max(w, h)) {
+    if (isTable(t)) from = t
+    if (isTable(1 - t)) to = 1 - t
+  }
+  const [a, b] = across(from)
+  const [c, d] = across(to)
+  return tall ? [a, b, d, c] : [a, c, d, b]
 }
 
 /** Share of a quad that looks like background. */

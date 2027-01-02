@@ -33,6 +33,11 @@ describe('squareUp', () => {
     expect(Math.max(...card.flatMap((p) => [p.x, p.y]))).toBeLessThan(1)
   })
 
+  it('leaves a card that leans less than asked for', () => {
+    expect(squareUp(photo(2), 560)).not.toBeNull()
+    expect(squareUp(photo(2), 560, 4)).toBeNull()
+  })
+
   it('leaves a straight card, and a photo without a clear card, alone', () => {
     expect(squareUp(photo(0), 560)).toBeNull()
     expect(squareUp({ data: new Uint8ClampedArray(W * H * 4).fill(128), width: W, height: H }, 560)).toBeNull()

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Pixels } from './cardDetect'
-import { areaRound, containsPoint, findCardAt, findCardOutlines, type Outline } from './cardFinder'
+import { CELL } from './background'
+import { areaRound, containsPoint, endAtGap, findCardAt, findCardOutlines, type Outline } from './cardFinder'
 import type { Point, Quad } from './photoEdit'
 
 type Colour = [number, number, number]
@@ -177,5 +178,29 @@ describe('findCardAt', () => {
   it('keeps an outline placed near the edge inside the photo', () => {
     const { quad } = findCardAt(scene([], 200).photo, { x: 0.99, y: 0.01 }, [])
     expect(quad.every((p) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1)).toBe(true)
+  })
+})
+
+describe('endAtGap', () => {
+  const [cols, rows] = [60, 80]
+  const map = (table: (row: number) => boolean) => ({
+    cols,
+    rows,
+    width: cols * CELL,
+    height: rows * CELL,
+    off: Float32Array.from({ length: cols * rows }, (_, i) => (table(Math.floor(i / cols)) ? 1 : 6)),
+  })
+  const quad: Point[] = [{ x: 60, y: 60 }, { x: 260, y: 60 }, { x: 260, y: 360 }, { x: 60, y: 360 }]
+
+  it('cuts a shape off where the table shows before the next card', () => {
+    const cut = endAtGap(quad, map((row) => row >= 54 && row <= 56))
+    expect(cut[3].y).toBeGreaterThanOrEqual(54 * CELL)
+    expect(cut[3].y).toBeLessThan(55 * CELL)
+    expect(cut.slice(0, 2)).toEqual(quad.slice(0, 2))
+  })
+
+  it('leaves a shape alone without such a gap near an end', () => {
+    expect(endAtGap(quad, map(() => false))).toEqual(quad)
+    expect(endAtGap(quad, map((row) => row === 35))).toEqual(quad)
   })
 })

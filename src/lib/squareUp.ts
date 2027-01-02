@@ -9,6 +9,8 @@ import { applyHomography, homography, outputSize, warpPerspective, type Point, t
 
 /** No side more than this far off, in degrees: it already looks straight. */
 const STRAIGHT = 1
+/** A card cut out along its outline is only squared up when it visibly leans: each time costs a little of the edge. */
+export const LEANS = 2.5
 
 const toPixels = (quad: Quad, width: number, height: number) => quad.map((p) => ({ x: p.x * width, y: p.y * height }))
 
@@ -57,9 +59,9 @@ export function squareArea(card: Quad, width: number, height: number): Quad {
 }
 
 /** The photo with its card standing straight, or null when it does already or its sides aren't clear. */
-export function squareUp(photo: Pixels, maxEdge: number): Pixels | null {
+export function squareUp(photo: Pixels, maxEdge: number, from = STRAIGHT): Pixels | null {
   const card = oneCardShape(photo)
-  if (!card || crookedness(card, photo.width, photo.height) < STRAIGHT) return null
+  if (!card || crookedness(card, photo.width, photo.height) < from) return null
   const area = squareArea(card, photo.width, photo.height)
   const size = outputSize(area, photo.width, photo.height, maxEdge)
   return warpPerspective(photo, area, size.width, size.height)

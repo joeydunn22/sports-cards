@@ -10,7 +10,7 @@ export type PhotoJob =
   | { kind: 'find'; pixels: Pixels }
   | { kind: 'findAt'; pixels: Pixels; tap: Point; others: Quad[] }
   | { kind: 'flaw'; pixels: Pixels }
-  | { kind: 'squareUp'; pixels: Pixels; maxEdge: number }
+  | { kind: 'squareUp'; pixels: Pixels; maxEdge: number; from?: number }
   | { kind: 'touchUp'; pixels: Pixels; options: TouchUpOptions }
 export type JobResult = Outline[] | Outline | TouchUpResult | Flaw | Pixels | null
 
@@ -23,7 +23,7 @@ export function runJob(job: PhotoJob): JobResult {
     case 'flaw':
       return findFlaw(job.pixels)
     case 'squareUp':
-      return squareUp(job.pixels, job.maxEdge)
+      return squareUp(job.pixels, job.maxEdge, job.from)
     case 'touchUp':
       return autoTouchUp(job.pixels, job.options)
   }

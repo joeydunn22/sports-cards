@@ -3,6 +3,7 @@ import { FLAW_MAX_EDGE } from './sharpness'
 import { padBox, type Box, type Pixels } from './cardDetect'
 import { FIND_MAX, quadBox, savedArea, type Outline } from './cardFinder'
 import { insetQuad, type Point, type Quad } from './photoEdit'
+import { LEANS } from './squareUp'
 
 /**
  * Photo handling in the browser: decoding camera photos, finding cards in them, and cutting each card
@@ -192,7 +193,9 @@ export async function cropCard(img: HTMLImageElement, found: Outline, turn = 0):
     card: found.keep && (found.quad.map(inBox) as Quad),
     maxEdge: PHOTO_MAX_EDGE,
   })
-  const flat = drawPixels(pixels)
+  // The outline follows the holder, which can lie differently from the card. Corners set by hand are left alone.
+  const squared = found.keep && (await squareUpInBackground(pixels, PHOTO_MAX_EDGE, LEANS))
+  const flat = drawPixels(squared || pixels)
   const crop = await finishPhoto(flat, { flat: true, auto: true, glare })
   releaseCanvas(flat)
   return crop

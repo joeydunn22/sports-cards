@@ -74,8 +74,8 @@ export const findInBackground = (pixels: Pixels) => runInBackground({ kind: 'fin
 export const findFlawInBackground = (pixels: Pixels) => runInBackground({ kind: 'flaw', pixels }) as Promise<Flaw | null>
 
 /** `squareUp` without blocking the screen. */
-export const squareUpInBackground = (pixels: Pixels, maxEdge: number) =>
-  runInBackground({ kind: 'squareUp', pixels, maxEdge }) as Promise<Pixels | null>
+export const squareUpInBackground = (pixels: Pixels, maxEdge: number, from?: number) =>
+  runInBackground({ kind: 'squareUp', pixels, maxEdge, from }) as Promise<Pixels | null>
 
 /** `findCardAt` without blocking the screen. */
 export const findAtInBackground = (pixels: Pixels, tap: Point, others: Quad[]) =>
